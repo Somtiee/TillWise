@@ -45,8 +45,18 @@ export async function getIdentity(): Promise<Identity | null> {
     return { workosUserId: `dev:${email}`, email, name: "Demo Owner" };
   }
   if (!workosConfigured()) return null;
+  // Short-circuit for unauthenticated visitors: skip withAuth (which can try to mutate cookies in
+  // an RSC and 500 on Next.js 16) when the session cookie isn't even set.
+  const { cookies } = await import("next/headers");
+  const cookieName = process.env.WORKOS_COOKIE_NAME || "wos-session";
+  if (!(await cookies()).get(cookieName)) return null;
   const { withAuth } = await import("@workos-inc/authkit-nextjs");
-  const session = await withAuth();
+  let session: Awaited<ReturnType<typeof withAuth>>;
+  try {
+    session = await withAuth();
+  } catch {
+    return null;
+  }
   if (!session.user) return null;
   const user = session.user;
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined;

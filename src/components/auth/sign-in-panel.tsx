@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { signInUrl } from "@/auth/provider";
 
 interface Props {
   /** Whether any provider is set up. False means we show setup instructions instead of a button. */
@@ -23,8 +22,11 @@ const MESSAGES: Record<string, string> = {
  * DEV_USER_EMAIL account. That path is removed from production builds by the env check in
  * provider.ts.
  */
-export async function SignInPanel({ ready, devMode, reason }: Props) {
-  const href = ready ? ((await signInUrl("/")) ?? "/welcome?reason=no-provider") : "/welcome?reason=no-provider";
+export function SignInPanel({ ready, devMode, reason }: Props) {
+  // Devmode skips the WorkOS redirect and bounces straight into the app so local UI testing does
+  // not need any OAuth round-trip. In production the Link hits the route handler which generates
+  // the WorkOS URL (safe cookie mutation there) and redirects.
+  const href = ready ? (devMode ? "/" : "/api/auth/sign-in") : "/welcome?reason=no-provider";
   return (
     <section className="flex flex-col justify-center gap-6 px-6 py-10 sm:px-12">
       <header className="flex flex-col gap-2">
