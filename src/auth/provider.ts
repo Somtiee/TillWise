@@ -73,8 +73,11 @@ export async function signInUrl(returnTo?: string): Promise<string | null> {
   return getSignInUrl({ returnTo });
 }
 
-/** Clears the session cookie and returns the URL the browser should land on. */
-export async function signOut(returnTo = "/welcome"): Promise<string> {
+/**
+ * Clears the session cookie and returns the URL the browser should land on. `returnTo` must be a full address that
+ * is listed under Sign-out URIs in WorkOS: given only a path, WorkOS uses its default one instead.
+ */
+export async function signOut(returnTo: string): Promise<string> {
   if (inDevMode() || !workosConfigured()) return returnTo;
   const { signOut: workosSignOut } = await import("@workos-inc/authkit-nextjs");
   await workosSignOut({ returnTo });

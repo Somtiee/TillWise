@@ -52,7 +52,7 @@ request in as that address. The stub `throw`s at module load if `NODE_ENV=produc
    WORKOS_API_KEY=sk_…
    WORKOS_COOKIE_PASSWORD=<at least 32 random bytes, base64>
    NEXT_PUBLIC_WORKOS_REDIRECT_URI=https://yourdomain.example/callback
-   APP_URL=https://yourdomain.example
+   APP_URL=https://yourdomain.example   # required in production
    ```
    A quick cookie password: `openssl rand -base64 32`.
 3. **Enable Google OAuth.** WorkOS → Authentication → Social → Google. Click "Set up with WorkOS"
@@ -61,7 +61,8 @@ request in as that address. The stub `throw`s at module load if `NODE_ENV=produc
    production verification if needed.
 4. **Set redirect URIs.** WorkOS → Redirects. Add `https://yourdomain.example/callback` and
    `http://localhost:3000/callback` for local testing. The dashboard rejects anything that does
-   not match exactly, including trailing slashes.
+   not match exactly, including trailing slashes. Under Sign-out URIs add `https://yourdomain.example/welcome`.
+   `APP_URL` must be the public address: every sign-in and sign-out redirect is built from it.
 5. **Pick the sign-in page.** WorkOS → Authentication → Settings → "Sign-in page" → _Use AuthKit_.
    This gives us the hosted page which shows the Google button.
 6. **Remove `AUTH_MODE` from the production env.** The dev stub is never allowed to run there, but

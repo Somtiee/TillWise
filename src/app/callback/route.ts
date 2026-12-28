@@ -8,6 +8,7 @@
  * created on their first visit instead of later, on the next server request.
  */
 import { NextResponse, type NextRequest } from "next/server";
+import { publicUrl } from "@/auth/public-url";
 import { upsertUser } from "@/auth/session";
 import { workosConfigured } from "@/auth/provider";
 
@@ -16,11 +17,13 @@ export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   if (!workosConfigured()) {
-    return NextResponse.redirect(new URL("/welcome?reason=no-provider", request.url));
+    return NextResponse.redirect(publicUrl("/welcome?reason=no-provider", request.url));
   }
   const { handleAuth } = await import("@workos-inc/authkit-nextjs");
   const handler = handleAuth({
     returnPathname: "/",
+    // Without this the library sends the browser to the address the server sees, which is localhost.
+    baseURL: publicUrl("/", request.url),
     onSuccess: async ({ user }) => {
       const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined;
       await upsertUser({ workosUserId: user.id, email: user.email, name });
@@ -28,7 +31,7 @@ export async function GET(request: NextRequest) {
     // A cancelled, expired or replayed sign-in goes back to the welcome page with a reason, not to an error page.
     onError: ({ error }) => {
       console.error("Sign-in callback failed:", error instanceof Error ? error.message : "unknown error");
-      return NextResponse.redirect(new URL("/welcome?reason=sign-in-failed", process.env.APP_URL ?? request.url));
+      return NextResponse.redirect(publicUrl("/welcome?reason=sign-in-failed", request.url));
     },
   });
   return handler(request);
