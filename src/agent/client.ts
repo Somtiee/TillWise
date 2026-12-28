@@ -1,12 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { connectorUrl } from "@/integrations/gateway";
+import { CLAUDE, connectorUrl } from "@/integrations/gateway";
 
-/** On a Sprite, Claude is reached through the `claude` connector. Elsewhere, through an API key. */
+/** On a Sprite, Claude is reached through a Claude connector. Elsewhere, through an API key. */
 export async function copilotClient(): Promise<Anthropic> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (apiKey) return new Anthropic({ apiKey, authToken: null });
   // The gateway replaces this placeholder; the SDK refuses to send a request without a key.
-  return new Anthropic({ baseURL: await connectorUrl("claude"), apiKey: "sprites", authToken: null });
+  return new Anthropic({ baseURL: await connectorUrl(CLAUDE), apiKey: "sprites", authToken: null });
 }
 
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;

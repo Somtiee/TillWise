@@ -33,18 +33,22 @@ export async function listConnectors() {
 }
 
 /** A Custom API connector is matched by the name it was given, a catalogue connector by its provider. */
-export const matchesConnector = (connector: Connector, name: string) =>
-  [connector.provider, connector.provider_account_name].some((value) => value?.toLowerCase() === name);
+export const matchesConnector = (connector: Connector, names: readonly string[]) =>
+  [connector.provider, connector.provider_account_name].some((value) => value && names.includes(value.toLowerCase()));
 
-export async function connectorUrl(name: string): Promise<string> {
+/** Claude can be connected by linked billing ("claude") or with an API key, listed as "Anthropic". */
+export const CLAUDE = ["claude", "anthropic"] as const;
+
+/** Base URL of the first usable connector known by any of these names. */
+export async function connectorUrl(names: readonly string[]): Promise<string> {
   const { connections, restricted } = await listConnectors();
-  const url = connections.find((connector) => matchesConnector(connector, name))?.gateway_base_url;
+  const url = connections.find((connector) => matchesConnector(connector, names))?.gateway_base_url;
   if (url) return url.replace(/\/$/, "");
-  const denied = restricted.find((connector) => matchesConnector(connector, name));
+  const denied = restricted.find((connector) => matchesConnector(connector, names));
   throw new AppError(
     "unavailable",
     denied
-      ? `This Sprite may not use the ${name} connector: ${denied.access_reason ?? "check its access policy"}`
-      : `No ${name} connector is set up for this Sprite`,
+      ? `This Sprite may not use the ${names[0]} connector: ${denied.access_reason ?? "check its access policy"}`
+      : `No ${names[0]} connector is set up for this Sprite`,
   );
 }

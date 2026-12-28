@@ -1,6 +1,12 @@
 # Roadmap
 
-Hack-mas runs 26 December 2026 to 1 January 2027. Submission needs a source link, a demo link and a short description.
+Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked against https://fly.io/hackmas/ on 28 December:
+
+- The project must be an agent that runs on a Sprite and uses at least one connector, built during Hack-mas.
+- Post it on X, Bluesky, LinkedIn or Reddit with a short demo, tagging @flydotio, then submit the code link, demo link and a
+  sentence or two about it.
+- Partner prizes: Box $1,500, Pinecone AirPods Pro 3, WorkOS M5Stack StopWatch, Deepgram Startup Program.
+- The page asks for a "personal agent", so the pitch should lead with one owner and their operations manager.
 
 ## Integration status
 
@@ -17,9 +23,9 @@ Hack-mas runs 26 December 2026 to 1 January 2027. Submission needs a source link
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
-1. Create the Sprite and set up the Claude connector, with access limited to that Sprite's name or label.
+1. Create the Sprite and add the Claude, Box, Pinecone and Deepgram connectors, with access limited to that Sprite's name or label.
 2. Install Postgres and the app on it, then run `pnpm connectors:check`. It lists the connectors the Sprite can use and makes a
-   free call to Claude. This also settles whether Box and Pinecone have catalogue connectors.
+   free call to Claude.
 3. Have one real copilot conversation.
 
 ## Then, in order

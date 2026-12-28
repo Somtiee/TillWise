@@ -127,9 +127,9 @@ Planned tools, by module: `list_suppliers`, `record_purchase`, `receive_purchase
 
 | Service | Use | Connection |
 |---|---|---|
-| Claude | Copilot | `claude` connector (linked billing or API key) |
+| Claude | Copilot | Either Claude connector: "Claude (linked billing)" or "Anthropic" (API key) |
 | Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
-| Box | Original files, one folder per business | Box connector if the catalogue has one. To confirm: file uploads use a different Box host from the main API, so check the connector covers both |
-| Pinecone | Vector per document chunk, one namespace per business | Pinecone connector if the catalogue has one, otherwise a Custom API connector with the `Api-Key` header, pointed at the index host |
+| Box | Original files, one folder per business | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
+| Pinecone | Vector per document chunk, one namespace per business | `Pinecone` connector (API key). Covers vectors, documents and hosted embeddings, so no second embedding provider. Paths look like `/indexes/{name}/query`. Document endpoints need `X-Pinecone-Api-Version: 2026-10` |
 | WorkOS | Google sign-in, organisations | AuthKit SDK in the web app. Organisation maps to `businesses.workos_organization_id`. TILLWISE keeps its own roles |
 | Sprites automations | Morning briefing, low-stock and overdue checks | Cron on the Sprite runs a script |

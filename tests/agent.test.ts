@@ -140,6 +140,11 @@ describe("copilot", () => {
     await expect(turn(await newBusiness(), "Hi", [], done.conversationId)).rejects.toThrow(/not found/);
   });
 
+  it("also finds Claude when it is connected with an API key", async () => {
+    connectors = { connections: [{ provider: "anthropic", gateway_base_url: "http://sprite.test/anthropic/conn_2/" }] };
+    expect((await copilotClient()).baseURL).toBe("http://sprite.test/anthropic/conn_2");
+  });
+
   it("explains a missing or restricted connector", async () => {
     connectors = { connections: [] };
     await expect(copilotClient()).rejects.toThrow(/No claude connector/);
