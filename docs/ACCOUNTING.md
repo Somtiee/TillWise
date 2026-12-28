@@ -66,6 +66,16 @@ Buying has four separate records, and only two of them change a figure:
 - A customer's sale is late once their payment terms have passed. A bill is late after its due date, or its delivery date when it has none.
   Days are counted in the business's own timezone.
 
+## History brought in from a spreadsheet
+
+Past sales and expenses describe a time before the business used TILLWISE.
+
+- They count in sales, profit and expenses on their own dates, and an unpaid past sale adds to what the customer owes.
+- They move no stock, because the shelf was counted after them, and no account balance, because the opening balance already includes them. Their
+  payments therefore belong to no account.
+- The cost of a past sale is used when the sheet gives one. Without it the sale's cost is taken as the product's cost when it was imported.
+- Voiding one takes it out of the totals and puts nothing back on the shelf.
+
 ## Mistakes
 
 A posted record is never edited or deleted. Voiding it takes it out of every total, on the date it was first recorded, and keeps the record with

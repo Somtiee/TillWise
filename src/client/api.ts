@@ -16,6 +16,9 @@ async function read<T>(request: Promise<Response>): Promise<T> {
   return body.data as T;
 }
 
+/** For the routes that are not one query or one command, such as starting an import. */
+export const post = <T>(path: string, body: unknown = {}, key: string = crypto.randomUUID()) => read<T>(fetch(path, json(body, { "idempotency-key": key })));
+
 const json = (body: unknown, headers: Record<string, string> = {}): RequestInit => ({
   method: "POST",
   headers: { "content-type": "application/json", ...headers },

@@ -49,6 +49,8 @@ export interface Command<S extends Schema = Schema> {
   minRole: Role;
   /** False when only a person at a screen can sensibly do it, such as choosing a picture. */
   copilot?: false;
+  /** Called only by TILLWISE's own code, which has already checked something the caller cannot be trusted to say, such as where a file was stored. */
+  internal?: true;
   /** Touches money or stock. When the copilot asks for it, a person must confirm first. */
   financial: boolean;
   prepare(ctx: TxCtx, input: z.output<S>): Promise<Prepared<S>>;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { type LedgerRow, LedgerTable } from "@/components/ledger-table";
 import { FollowUps } from "@/components/timeline";
@@ -100,6 +101,13 @@ export default async function CustomerProfilePage({ params }: PageProps<"/custom
               ]}
             />
           </Card>
+          <Papers
+            ctx={ctx}
+            order={3}
+            party={{ customerId: profile.id }}
+            upload={{ customerId: profile.id }}
+            make={(["customer_statement", "customer_balance_statement"] as const).map((kind) => ({ kind, label: kind === "customer_statement" ? "Statement" : "What they owe", params: { customerId: profile.id } }))}
+          />
           <FollowUps reminders={reminders} order={3} />
         </div>
         <div className="min-w-0 space-y-4">

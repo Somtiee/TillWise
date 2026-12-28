@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { UploadForm } from "@/components/documents/upload";
 import { type Entry, useUi } from "@/components/shell/ui-state";
 import { AccountForm, CaseForm, ConfirmForm, CountForm, EditCustomerForm, EditSupplierForm, ExpenseForm, LossForm, PaymentForm, PersonForm, ReminderForm, TransferForm } from "./forms";
 import { InvoiceForm, OrderForm, ReceiveOrderForm } from "./order-form";
@@ -57,7 +58,9 @@ export function EntryHost() {
     case "receive_order":
       return <ReceiveOrderForm key={key} entry={item} {...props} />;
     case "supplier_invoice":
-      return <InvoiceForm key={key} purchase={item.purchase} {...props} />;
+      return <InvoiceForm key={key} purchase={item.purchase} prefill={item.prefill} {...props} />;
+    case "upload":
+      return <UploadForm key={key} entry={item} {...props} />;
     case "customer_case":
       return <CaseForm key={key} customer={item.customer} {...props} />;
     case "reminder":

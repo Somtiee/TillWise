@@ -221,7 +221,8 @@ export const voidSale = defineCommand({
       .where(and(eq(payments.saleId, sale.id), eq(payments.status, "posted")))
       .returning({ id: payments.id });
     const items = await ctx.tx.select().from(saleItems).where(eq(saleItems.saleId, sale.id)).orderBy(saleItems.position);
-    await moveStock(
+    // An imported sale never took anything off the shelf here, so there is nothing to put back.
+    if (!sale.imported) await moveStock(
       ctx,
       items.map((item) => ({ productId: item.productId, kind: "sale_void", deltaMilli: item.quantityMilli, unitCostMinor: share(item.lineCostMinor, 1000, item.quantityMilli) })),
       { occurredOn: today(ctx.business.timezone), saleId: sale.id, reason: input.reason },
@@ -290,7 +291,7 @@ export const getSale = defineQuery({
   async run(ctx, input) {
     const { tx } = ctx;
     const [row] = await tx
-      .select({ sale: sales, customer: { id: customers.id, name: customers.name, phone: customers.phone }, by: { name: users.name, email: users.email } })
+      .select({ sale: sales, customer: { id: customers.id, name: customers.name, phone: customers.phone }, by: { email: users.email, name: users.name } })
       .from(sales)
       .leftJoin(customers, eq(customers.id, sales.customerId))
       .leftJoin(users, eq(users.id, sales.createdBy))
@@ -315,6 +316,7 @@ export const getSale = defineQuery({
       customer: customer?.id ? customer : null,
       reference: sale.reference,
       note: sale.note,
+      imported: sale.imported,
       status: sale.status,
       voidReason: sale.voidReason,
       paidState: paidState(balance.outstandingMinor, balance.paidMinor),
@@ -362,7 +364,7 @@ async function salePayments(ctx: TxCtx, saleId: string) {
     .select({ payment: payments, amount: paymentAllocations.amountMinor, account: accounts.name })
     .from(paymentAllocations)
     .innerJoin(payments, eq(payments.id, paymentAllocations.paymentId))
-    .innerJoin(accounts, eq(accounts.id, payments.accountId))
+    .leftJoin(accounts, eq(accounts.id, payments.accountId))
     .where(eq(paymentAllocations.saleId, saleId))
     .orderBy(asc(payments.occurredOn), asc(payments.createdAt));
   return rows.map(({ payment, amount, account }) => ({

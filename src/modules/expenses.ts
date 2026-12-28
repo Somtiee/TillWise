@@ -128,7 +128,7 @@ export const listExpenses = defineQuery({
       .select({ expense: expenses, category: expenseCategories.name, account: accounts.name, supplier: suppliers.name })
       .from(expenses)
       .innerJoin(expenseCategories, eq(expenseCategories.slug, expenses.category))
-      .innerJoin(accounts, eq(accounts.id, expenses.accountId))
+      .leftJoin(accounts, eq(accounts.id, expenses.accountId))
       .leftJoin(suppliers, eq(suppliers.id, expenses.supplierId))
       .where(
         and(

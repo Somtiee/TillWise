@@ -15,7 +15,7 @@ import { HeroScene } from "@/components/landing/hero-scene";
 import { Paperwork } from "@/components/landing/paperwork";
 import { parseTheme, THEME_COOKIE } from "@/components/shell/preferences";
 import { ThemeProvider } from "@/components/shell/theme";
-import { Chip, SampleFrame } from "@/components/ui/states";
+import { SampleFrame } from "@/components/ui/states";
 import { cashDays, day, owing, paper, reports, stock } from "@/sample/landing";
 import "@/components/landing/landing.css";
 
@@ -61,8 +61,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
 
           <section id="paperwork" className="bg-slip py-24 lg:py-32">
             <div className="landing-grid">
-              <Heading title="The shoebox of invoices, finally read." soon>
-                Photograph an invoice or drop in a PDF. TILLWISE will file it, pull out what matters and answer questions about it later.
+              <Heading title="The shoebox of invoices, finally read.">
+                Drop in a supplier&rsquo;s PDF and TILLWISE reads the number, the dates and the total for you to check. Photos and scans are filed beside the delivery they belong to.
               </Heading>
               <Paperwork paper={paper} />
             </div>
@@ -78,8 +78,8 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
           </section>
 
           <section id="reports" className="landing-grid py-24 lg:py-32">
-            <Heading title="Reports you can hand to someone." soon>
-              For your accountant, your bank or a customer who disputes a balance. Printed or exported, with every line traceable to a record.
+            <Heading title="Reports you can hand to someone.">
+              For your accountant, your bank or a customer who disputes a balance. Download any of them as PDF, Excel or CSV, worked out from your own records.
             </Heading>
             <ReportStack reports={reports} />
           </section>
@@ -98,12 +98,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
   );
 }
 
-function Heading({ title, children, light = false, soon = false }: { title: string; children: ReactNode; light?: boolean; soon?: boolean }) {
+function Heading({ title, children, light = false }: { title: string; children: ReactNode; light?: boolean }) {
   return (
     <header className="reveal mb-12 grid gap-x-14 gap-y-5 lg:mb-16 lg:grid-cols-[1.5fr_1fr] lg:items-end">
       <h2 className="landing-h text-[clamp(2.1rem,5vw,3.75rem)]">{title}</h2>
       <div className={`max-w-[48ch] text-lg ${light ? "text-white/80" : "text-muted"}`}>
-        {soon && <p className="mb-2"><Chip tone="brand">Coming next</Chip></p>}
         <p>{children}</p>
       </div>
     </header>

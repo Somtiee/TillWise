@@ -3,16 +3,20 @@ import type { Command, Operation, Query } from "@/core/operations";
 import * as accounts from "./accounts";
 import * as attention from "./attention";
 import * as customers from "./customers";
+import * as documents from "./documents";
 import * as drafts from "./drafts";
 import * as expenses from "./expenses";
+import * as imports from "./imports";
 import * as insights from "./insights";
 import * as inventory from "./inventory";
 import * as ledger from "./ledger";
 import * as orders from "./orders";
 import * as payments from "./payments";
+import * as profile from "./profile";
 import * as purchases from "./purchases";
 import * as quotations from "./quotations";
 import * as reminders from "./reminders";
+import * as reports from "./reports";
 import * as returns from "./returns";
 import * as sales from "./sales";
 import * as suppliers from "./suppliers";
@@ -105,6 +109,36 @@ export const operations: readonly Operation[] = [
   customers.resolveCustomerCase,
   attention.needsAttention,
   timeline.supplierTimeline,
+  documents.listDocuments,
+  documents.getDocument,
+  documents.updateDocument,
+  documents.linkDocument,
+  documents.documentOverview,
+  documents.findCopies,
+  documents.findRecords,
+  documents.reviewDocument,
+  documents.unlinkDocument,
+  documents.archiveDocuments,
+  documents.createDocumentCategory,
+  documents.beginUpload,
+  documents.finishUpload,
+  documents.failUpload,
+  documents.startReading,
+  documents.finishReading,
+  imports.listImports,
+  imports.getImport,
+  imports.createImport,
+  imports.updateImport,
+  imports.runImport,
+  imports.discardImport,
+  reports.listReports,
+  reports.getReport,
+  reports.generateReport,
+  reports.previewReport,
+  reports.fileReport,
+  profile.businessDetails,
+  profile.updateBusinessDetails,
+  profile.setBusinessLogo,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

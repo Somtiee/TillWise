@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { FollowUps, Timeline, type TimelineEvent } from "@/components/timeline";
 import { OrderStatus, QuoteStatus } from "@/components/procurement";
@@ -92,6 +93,7 @@ export default async function SupplierProfilePage({ params }: PageProps<"/suppli
               ]}
             />
           </Card>
+          <Papers ctx={ctx} order={3} party={{ supplierId: profile.id }} upload={{ supplierId: profile.id, category: "supplier_invoice" }} make={[{ kind: "supplier_statement", label: "Statement", params: { supplierId: profile.id } }]} />
           <FollowUps reminders={reminders} order={3} />
           <Timeline events={events} order={4} />
         </div>

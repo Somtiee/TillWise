@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { OrderStatus } from "@/components/procurement";
 import { Page } from "@/components/shell/page";
@@ -85,6 +86,7 @@ export default async function OrderDetailPage({ params }: PageProps<"/suppliers/
         )}
       </PageHeader>
       <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="min-w-0 space-y-4">
         <Card title="Order" order={1}>
           <Facts
             rows={[
@@ -104,6 +106,14 @@ export default async function OrderDetailPage({ params }: PageProps<"/suppliers/
           {order.closeReason && <p className="mt-3 border-t border-line pt-3 text-sm whitespace-pre-line">Closed: {order.closeReason}</p>}
           {order.voidReason && <p className="mt-3 border-t border-line pt-3 text-sm text-danger whitespace-pre-line">Cancelled: {order.voidReason}</p>}
         </Card>
+        <Papers
+          ctx={ctx}
+          order={2}
+          record={{ type: "order", id: order.id, label: `PO #${order.number}` }}
+          upload={{ category: "purchase_order", supplierId: order.supplier.id }}
+          make={[{ kind: "purchase_order", label: "Make the order paper", params: { orderId: order.id } }]}
+        />
+        </div>
         <div className="min-w-0 space-y-4">
         <Card title="Goods ordered" flush order={2}>
           {order.items.length === 0 ? (

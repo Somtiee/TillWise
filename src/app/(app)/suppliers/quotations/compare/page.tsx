@@ -9,6 +9,7 @@ import { Page } from "@/components/shell/page";
 import type { OrderPrefill } from "@/components/shell/ui-state";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Back } from "@/components/ui/facts";
+import { MakePaper } from "@/components/reports/make-paper";
 import { Icon } from "@/components/icons";
 import { Chip, Empty } from "@/components/ui/states";
 import type { Money } from "@/core/money";
@@ -71,7 +72,9 @@ export default async function CompareQuotationsPage({ searchParams }: PageProps<
   return (
     <Page>
       <Back href="/suppliers/quotations">Quotations</Back>
-      <PageHeader title="Compare quotations" note="The lowest price is marked where prices can fairly be compared. Weigh it against delivery time, payment terms and conditions before you choose." />
+      <PageHeader title="Compare quotations" note="The lowest price is marked where prices can fairly be compared. Weigh it against delivery time, payment terms and conditions before you choose.">
+        <MakePaper size="md" icon="reports" kind="quotation_comparison" params={{ quotationIds }}>Make a report</MakePaper>
+      </PageHeader>
       {!totalsComparable && (
         <div className="rise mb-4 flex gap-2.5 rounded-control bg-warn-soft px-3 py-2.5 text-warn">
           <Icon name="alert" className="mt-0.5 size-4 shrink-0" />

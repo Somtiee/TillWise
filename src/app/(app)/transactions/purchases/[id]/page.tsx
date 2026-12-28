@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { Page } from "@/components/shell/page";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Back, Facts } from "@/components/ui/facts";
 import { Chip } from "@/components/ui/states";
 import { DataTable } from "@/components/ui/table";
-import type { Money } from "@/core/money";
+import { formatAmount, type Money } from "@/core/money";
 import { getPurchase } from "@/modules/suppliers";
 import { pageCtx } from "../../../../page-context";
 import { readOr404 } from "../../../../page-query";
@@ -42,7 +43,7 @@ export default async function PurchasePage({ params }: PageProps<"/transactions/
       <Back href="/suppliers">Suppliers</Back>
       <PageHeader title={`Delivery ${purchase.number}`} note={`${purchase.supplier?.name ?? "No supplier recorded"}, ${fullDate(purchase.date)}`}>
         {live && purchase.owed.minor > 0 && purchase.supplier && <OpenEntry variant="primary" entry={{ kind: "pay_supplier", supplier: { id: purchase.supplier.id, name: purchase.supplier.name, owed: purchase.owed.display } }}>Pay supplier</OpenEntry>}
-        {live && <OpenEntry icon="documents" entry={{ kind: "supplier_invoice", purchase: { id: purchase.id, number: purchase.number, reference: purchase.reference, dueOn: purchase.dueOn, totalMinor: purchase.total.minor } }}>{purchase.invoice ? "Edit invoice" : "Record invoice"}</OpenEntry>}
+        {live && <OpenEntry icon="documents" entry={{ kind: "supplier_invoice", purchase: { id: purchase.id, number: purchase.number, reference: purchase.reference, dueOn: purchase.dueOn, totalMinor: purchase.total.minor }, prefill: purchase.invoice ? { invoicedOn: purchase.invoice.invoicedOn ?? undefined, total: formatAmount(purchase.invoice.total.minor, ctx.business.currency) } : undefined }}>{purchase.invoice ? "Edit invoice" : "Record invoice"}</OpenEntry>}
         {live && (
           <OpenEntry variant="ghost" entry={{ kind: "confirm", command: "void_purchase", input: { purchaseId: purchase.id }, title: `Void delivery ${purchase.number}?`, note: "For a delivery entered by mistake. Its goods come back out of stock and any payment made with it is reversed. The record stays, marked as voided.", label: "Void this delivery", danger: true, ask: { field: "reason", label: "Why?", placeholder: "Entered twice" } }}>Void</OpenEntry>
         )}
@@ -66,6 +67,7 @@ export default async function PurchasePage({ params }: PageProps<"/transactions/
             )}
           />
         </Card>
+        <div className="grid min-w-0 gap-4">
         <Card title="Payment" action={live ? <Chip tone={purchase.owed.minor > 0 ? "warn" : "ok"}>{purchase.owed.minor > 0 ? "Money owed" : "Paid"}</Chip> : <Chip tone="danger">Voided</Chip>}>
           <Facts
             rows={[
@@ -83,6 +85,8 @@ export default async function PurchasePage({ params }: PageProps<"/transactions/
             ]}
           />
         </Card>
+        <Papers ctx={ctx} record={{ type: "purchase", id: purchase.id, label: `Delivery ${purchase.number}` }} upload={{ category: "supplier_invoice", supplierId: purchase.supplier?.id }} />
+        </div>
       </div>
     </Page>
   );

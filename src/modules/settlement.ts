@@ -26,7 +26,9 @@ export interface NewPayment {
   saleId?: string;
   purchaseId?: string;
   returnId?: string;
-  accountId: string;
+  /** Null only with `imported`: money that moved before the accounts here were opened. */
+  accountId: string | null;
+  imported?: boolean;
   amountMinor: number;
   method: (typeof payments.$inferInsert)["method"];
   occurredOn: string | undefined;

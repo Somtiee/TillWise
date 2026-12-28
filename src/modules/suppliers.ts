@@ -90,7 +90,7 @@ export const getPurchase = defineQuery({
   minRole: "manager",
   async run(ctx, input) {
     const [row] = await ctx.tx
-      .select({ purchase: purchases, supplier: { id: suppliers.id, name: suppliers.name }, order: { id: purchaseOrders.id, number: purchaseOrders.number }, paid: purchaseBalances.paidMinor, owed: purchaseBalances.outstandingMinor, by: { name: users.name, email: users.email } })
+      .select({ purchase: purchases, supplier: { id: suppliers.id, name: suppliers.name }, order: { id: purchaseOrders.id, number: purchaseOrders.number }, paid: purchaseBalances.paidMinor, owed: purchaseBalances.outstandingMinor, by: { email: users.email, name: users.name } })
       .from(purchases)
       .innerJoin(purchaseBalances, eq(purchaseBalances.purchaseId, purchases.id))
       .leftJoin(suppliers, eq(suppliers.id, purchases.supplierId))

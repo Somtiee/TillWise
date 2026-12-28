@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { BusinessCard, type BusinessDetails } from "@/components/business-details";
+import { businessDetails } from "@/modules/profile";
+import { storageStatus } from "@/storage";
 import { Page } from "@/components/shell/page";
 import { ThemeControl } from "@/components/shell/theme";
 import { Card, PageHeader } from "@/components/ui/card";
@@ -26,16 +29,18 @@ const CONNECTIONS = [
 export default async function SettingsPage() {
   const ctx = await pageCtx();
   const { business, role } = ctx;
-  const [taxes, expenseCategories, productCategories] = await Promise.all([
+  const [details, taxes, expenseCategories, productCategories] = await Promise.all([
+    runQuery(ctx, businessDetails, {}) as unknown as Promise<BusinessDetails>,
     runQuery(ctx, listTaxRates, {}) as unknown as Promise<TaxRow[]>,
     runQuery(ctx, listExpenseCategories, { includeHidden: true }) as unknown as Promise<CategoryRow[]>,
     runQuery(ctx, listProductCategories, {}) as unknown as Promise<CategoryRow[]>,
   ]);
+  const storage = storageStatus();
   const facts = [
-    { label: "Business name", value: business.name },
     { label: "Currency", value: business.currency },
     { label: "Time zone", value: business.timezone.replace("_", " ") },
     { label: "Spending above this needs the owner", value: money(business.expenseApprovalMinor, business.currency).display },
+    { label: "Uploaded files are kept", value: storage.ready ? (storage.durable ? "In Box" : "On this server's disk") : "Nowhere yet" },
     { label: "Your role", value: role[0]!.toUpperCase() + role.slice(1) },
   ];
   return (
@@ -46,6 +51,7 @@ export default async function SettingsPage() {
           <p className="mb-3 text-muted">Choose a theme, or follow your device. TILLWISE also follows your device&rsquo;s reduced motion setting.</p>
           <ThemeControl className="w-full sm:w-80" />
         </Card>
+        <Card title="On your papers" order={2}><BusinessCard details={details} /></Card>
         <Card title="Business" order={2}>
           <dl className="divide-y divide-line">
             {facts.map((fact) => (

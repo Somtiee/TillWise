@@ -187,14 +187,14 @@ export function ReceiveOrderForm({ entry, ...props }: EntryProps & { entry: Extr
   );
 }
 
-export function InvoiceForm({ purchase, ...props }: EntryProps & { purchase: Extract<Entry, { kind: "supplier_invoice" }>["purchase"] }) {
+export function InvoiceForm({ purchase, prefill, ...props }: EntryProps & Pick<Extract<Entry, { kind: "supplier_invoice" }>, "purchase" | "prefill">) {
   const { session } = useUi();
   const { currency } = session;
   const { submit, busy, error } = useSubmit("record_supplier_invoice", props.close);
-  const [reference, setReference] = useState(purchase.reference ?? "");
-  const [total, setTotal] = useState(formatAmount(purchase.totalMinor, currency));
-  const [invoicedOn, setInvoicedOn] = useState(session.today);
-  const [dueOn, setDueOn] = useState(purchase.dueOn ?? "");
+  const [reference, setReference] = useState(prefill?.reference ?? purchase.reference ?? "");
+  const [total, setTotal] = useState(prefill?.total ?? formatAmount(purchase.totalMinor, currency));
+  const [invoicedOn, setInvoicedOn] = useState(prefill?.invoicedOn ?? session.today);
+  const [dueOn, setDueOn] = useState(prefill?.dueOn ?? purchase.dueOn ?? "");
   const gap = isAmount(total) ? parseAmount(total, currency) - purchase.totalMinor : 0;
   return (
     <EntrySheet

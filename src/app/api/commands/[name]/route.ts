@@ -12,6 +12,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/comm
     const key = z.uuid().safeParse(request.headers.get("idempotency-key"));
     if (!key.success) throw new AppError("invalid", "Send an Idempotency-Key header containing a UUID");
     const input = await readJson(request, z.unknown());
-    return submitCommand(ctx, findCommand((await params).name), input, key.data);
+    const command = findCommand((await params).name);
+    if (command.internal) throw new AppError("not_found", `Unknown command: ${command.name}`);
+    return submitCommand(ctx, command, input, key.data);
   });
 }

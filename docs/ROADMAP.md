@@ -18,14 +18,16 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Copilot loop, tools, streaming | Tested against a stand-in server only. No real Claude call yet |
 | Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
-| Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. Journey run in a browser on a local copy on 2026-12-28 |
+| Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. The owner journey passed on the live site on 2026-12-28, in the demo shop |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
-| Documents page | Labelled sample data only. No module behind it yet |
-| Reports page | Month totals are real. Generated reports are labelled sample data |
-| Public page | Live. Illustrations are labelled sample data; paperwork and reports are marked "Coming next" |
+| Document vault: upload, checks, reading, review, links, search, ZIP | Working on real files, covered by tests. Files are on the server's disk. Pictures and scans are stored, not read. See [DOCUMENTS.md](DOCUMENTS.md) |
+| Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests |
+| Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database |
+| Public page | Live. Illustrations are labelled sample data |
 | Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. No connector attached yet. Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
-| Box, Pinecone, Deepgram | Not started |
+| Box | Storage adapter written and tested against a stand-in only. No connector attached, no real call yet |
+| Pinecone, Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
@@ -40,11 +42,11 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 |---|---|---|
 | 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
 | 03 Copilot | Screen built and tested against a stand-in. Left: a real conversation on the Sprite, saved chats, business memory | Main prize |
-| 04 Document vault | Upload to Box, extract text, index in Pinecone, cited answers | Box, Pinecone |
+| 04 Document vault | ~~Vault, text extraction, imports~~. Left: keep files in Box, read pictures, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
 | 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |
 | 07 Suppliers | ~~Deliveries, payments, what is owed, quotation comparison, purchase orders~~ | |
-| 08 Reports and briefings | Monthly report filed to Box, scheduled morning briefing | Box |
+| 08 Reports and briefings | ~~Report centre and papers~~. Left: monthly report filed to Box, scheduled morning briefing | Box |
 | 09 Submission | Demo data, video, description, final security review | |
 
 If time runs short, cut from 07 and 08 first. Steps 02 to 05 are the demo.

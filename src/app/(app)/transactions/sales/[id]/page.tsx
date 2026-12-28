@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { fullDate } from "@/components/charts/format";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { PrintButton } from "@/components/print-button";
+import { Papers } from "@/components/documents/papers";
 import { Receipt } from "@/components/receipt";
 import { Page } from "@/components/shell/page";
 import { Card } from "@/components/ui/card";
@@ -37,7 +38,8 @@ interface Sale {
   paid: Money;
   refunded: Money;
   owed: Money;
-  payments: { id: string; date: string; amount: Money; partOf: Money | null; method: string; account: string; reference: string | null }[];
+  payments: { id: string; date: string; amount: Money; partOf: Money | null; method: string; account: string | null; reference: string | null }[];
+  imported: boolean;
   returns: { id: string; number: number; date: string; total: Money; refund: Money; reason: string; status: "posted" | "voided" }[];
   cost?: Money;
   profit?: Money;
@@ -102,6 +104,7 @@ export default async function SalePage({ params }: PageProps<"/transactions/sale
                 sale.cost && { label: "Cost of these goods", value: sale.cost.display },
                 sale.profit && { label: "Gross profit", value: sale.profit.display },
                 sale.customer?.phone && { label: "Phone", value: sale.customer.phone },
+                sale.imported && { label: "Brought in", value: "From older records. Stock and account balances were not changed." },
                 { label: "Recorded", value: `${sale.recordedBy ?? "Someone"}, ${time}` },
               ]}
             />
@@ -114,7 +117,7 @@ export default async function SalePage({ params }: PageProps<"/transactions/sale
                 {sale.payments.map((payment) => (
                   <li key={payment.id}>
                     <Link href={`/transactions/payment/${payment.id}`} className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-page sm:px-5">
-                      <span className="min-w-0"><span className="block font-medium">{sentence(payment.method)}{payment.account.toLowerCase() !== payment.method && ` into ${payment.account}`}</span><span className="block text-sm text-muted">{fullDate(payment.date)}{payment.reference && `, ${payment.reference}`}{payment.partOf && `, part of ${payment.partOf.display}`}</span></span>
+                      <span className="min-w-0"><span className="block font-medium">{sentence(payment.method)}{payment.account ? payment.account.toLowerCase() !== payment.method && ` into ${payment.account}` : ", from older records"}</span><span className="block text-sm text-muted">{fullDate(payment.date)}{payment.reference && `, ${payment.reference}`}{payment.partOf && `, part of ${payment.partOf.display}`}</span></span>
                       <span className="figures shrink-0">{payment.amount.display}</span>
                     </Link>
                   </li>
@@ -122,6 +125,12 @@ export default async function SalePage({ params }: PageProps<"/transactions/sale
               </ul>
             )}
           </Card>
+          <Papers
+            ctx={ctx}
+            record={{ type: "sale", id: sale.id, label: `Sale ${sale.number}` }}
+            upload={{ category: "sales_invoice", customerId: sale.customer?.id }}
+            make={live ? [{ kind: "sales_invoice", label: "Make invoice", params: { saleId: sale.id } }] : []}
+          />
           {sale.returns.length > 0 && (
             <Card title="Returns" flush>
               <ul className="divide-y divide-line pb-1">

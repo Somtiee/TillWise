@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { ENTRY_LABELS } from "@/app/filters";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { PrintButton } from "@/components/print-button";
+import { MakePaper } from "@/components/reports/make-paper";
 import { Page } from "@/components/shell/page";
 import { Card } from "@/components/ui/card";
 import { Back, type FactRow, Facts } from "@/components/ui/facts";
 import { Figure } from "@/components/ui/figure";
 import { Chip } from "@/components/ui/states";
+import { hasRole } from "@/core/context";
 import type { Money } from "@/core/money";
 import { type EntryType, getTransaction } from "@/modules/ledger";
 import { pageCtx } from "../../../../page-context";
@@ -39,6 +42,7 @@ const VOID = {
 export default async function TransactionPage({ params }: PageProps<"/transactions/[type]/[id]">) {
   const ctx = await pageCtx();
   const entry = await readOr404<Entry>(ctx, getTransaction, await params);
+  const receipt = entry.type === "payment" && entry.flow === "in" && entry.status === "posted";
   const label = ENTRY_LABELS[entry.type];
   return (
     <Page>
@@ -54,11 +58,15 @@ export default async function TransactionPage({ params }: PageProps<"/transactio
         </div>
         <div className="mt-5 flex flex-wrap gap-2 print:hidden">
           <PrintButton />
+          {receipt && <MakePaper size="md" icon="receipt" kind="payment_receipt" params={{ paymentId: entry.id }}>Make receipt</MakePaper>}
           {entry.voidCommand && (
             <OpenEntry variant="ghost" entry={{ kind: "confirm", command: entry.voidCommand, input: { [VOID[entry.voidCommand].field]: entry.id }, title: `Void this ${label.toLowerCase()}?`, note: `${VOID[entry.voidCommand].note} The record stays, marked as voided.`, label: "Void it", danger: true, ask: { field: "reason", label: "Why?", placeholder: "Wrong amount" } }}>Void</OpenEntry>
           )}
         </div>
       </Card>
+      {entry.type === "expense" && hasRole(ctx.role, "manager") && (
+        <div className="mx-auto mt-4 max-w-xl"><Papers ctx={ctx} record={{ type: "expense", id: entry.id, label: entry.title }} upload={{ category: "expense_receipt" }} /></div>
+      )}
     </Page>
   );
 }

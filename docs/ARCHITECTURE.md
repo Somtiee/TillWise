@@ -42,10 +42,13 @@ Postgres later without code changes.
 | `src/modules` | Business logic, one file per area, collected in `registry.ts`. What each figure means: [ACCOUNTING.md](ACCOUNTING.md) |
 | `src/agent` | Copilot: prompt, tools, turn loop, figure check |
 | `src/integrations` | Partner services, through the connector gateway |
+| `src/documents`, `src/storage` | Checking, reading and keeping files. See [DOCUMENTS.md](DOCUMENTS.md) |
+| `src/imports` | Spreadsheets into records: column guesses and row checks |
+| `src/reports` | Reports and papers: one builder, drawn on screen and as PDF, XLSX and CSV |
 | `src/auth` | WorkOS AuthKit adapter and session → `Ctx`. The only place identity enters. See [AUTH.md](AUTH.md) |
 | `src/app` | Pages and thin HTTP routes |
 | `src/components`, `src/client` | Interface and its calls to the HTTP API. See [DESIGN.md](DESIGN.md) |
-| `src/sample` | Presentation data for modules that do not exist yet. Never a business record |
+| `src/sample` | Invented figures for the public page's illustrations. Never a business record |
 
 ## The operations engine
 
@@ -81,13 +84,18 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
 | `POST /api/copilot` | `{ text, conversationId? }`, streams newline-delimited JSON events |
 | `POST /api/workspace` | `{ businessId }`. Switches between the signed-in person's own businesses |
 | `GET /api/health` | Database check |
-
 | `GET /api/export/:name` | `products`, `stock-movements` or `transactions` as CSV, with the same filters as the page |
 | `GET /api/products/images/:id` | A product picture, for members of its business |
 | `POST /api/workspace/demo` | Opens the signed-in person's demo shop, creating it the first time |
+| `POST /api/documents` | One file as the raw body, with `Idempotency-Key` and an `X-File` header describing it |
+| `GET /api/documents/:id/file`, `GET /api/documents/zip?ids=` | Files, always as attachments |
+| `POST /api/documents/:id/read` | Read a document again |
+| `POST /api/imports`, `GET /api/imports/:id/errors`, `GET /api/imports/template/:kind` | Start an import, its problem list, a sheet to fill in |
+| `GET /api/reports/:id/:format`, `GET /api/reports/zip?ids=&formats=`, `POST /api/reports/:id/file` | A made report as `pdf`, `xlsx` or `csv`; several; put it in the vault |
+| `GET /api/business/logo` | The business's own logo |
 
-Success is `{ data }`, failure is `{ error: { code, message } }`. Document upload and the WorkOS callback will be their own
-routes, because they carry files and redirects.
+Success is `{ data }`, failure is `{ error: { code, message } }`. Files and the WorkOS callback have their own
+routes, because they carry bytes and redirects. A route never writes a table: it calls an `internal` command, which the public command route refuses.
 
 ## Data model
 
@@ -108,8 +116,9 @@ Everything below `businesses` carries `business_id`.
   A quoted line keeps `base_milli`, what it holds in the product's own unit, and costs are compared only when that is known.
 - **Relationships**: `customer_cases` (enquiries and complaints), `reminders`. `needs_attention` is worked out from the records each time,
   so nothing in it can go stale
-- **Documents**: `documents` (metadata and Box file id) ← `document_chunks` (extracted text, same id as the Pinecone
-  vector); `reports` (figures frozen when generated)
+- **Documents**: `documents` (metadata, fingerprint, which store and its id there) ← `document_extractions` (what was read, and what a person
+  checked), `document_chunks` (text), `document_links` (to a sale, delivery, order, quotation, expense or product); `document_categories`;
+  `imports` ← `import_rows` (what every row became); `reports` (figures frozen when made); `business_logos`
 - **Copilot**: `conversations` ← `messages` (exact transcript); `memories` (business facts, never figures)
 - **Control**: `approvals`, `audit_events`, `command_executions`, `notifications`, `counters`
 
@@ -136,7 +145,7 @@ Planned tools, by module: `compare_quotations`, `search_documents`, `generate_re
    nothing. The app refuses to start its pool on a login that would bypass this.
 3. Foreign keys between tenant tables include `business_id`, so a row can't reference another business.
 4. The runtime role has no DELETE (except `memories`) and can update only status columns on posted money.
-5. Box folders and Pinecone namespaces will be per business. Search hits are re-read from Postgres under the tenant's scope
+5. Box file names start with the business id and Pinecone namespaces will be per business. Search hits are re-read from Postgres under the tenant's scope
    before anyone sees them.
 6. Partner credentials stay in the Sprites gateway. The app needs only database and WorkOS secrets, held in environment
    variables. `.env` is git-ignored.
@@ -148,7 +157,7 @@ Planned tools, by module: `compare_quotations`, `search_documents`, `generate_re
 |---|---|---|
 | Claude | Copilot | Either Claude connector: "Claude (linked billing)" or "Anthropic" (API key) |
 | Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
-| Box | Original files, one folder per business | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
+| Box | Original files. Adapter written, not yet run against real Box: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
 | Pinecone | Vector per document chunk, one namespace per business | `Pinecone` connector (API key). Covers vectors, documents and hosted embeddings, so no second embedding provider. Paths look like `/indexes/{name}/query`. Document endpoints need `X-Pinecone-Api-Version: 2026-10` |
 | WorkOS | Google sign-in, organisations | AuthKit SDK in the web app. Organisation maps to `businesses.workos_organization_id`. TILLWISE keeps its own roles |
 | Sprites automations | Morning briefing, low-stock and overdue checks | Cron on the Sprite runs a script |

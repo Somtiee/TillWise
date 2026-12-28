@@ -210,7 +210,7 @@ export const listCustomerCases = defineQuery({
   minRole: "staff",
   async run(ctx, input) {
     const rows = await ctx.tx
-      .select({ entry: customerCases, customer: { id: customers.id, name: customers.name }, by: { name: users.name, email: users.email } })
+      .select({ entry: customerCases, customer: { id: customers.id, name: customers.name }, by: { email: users.email, name: users.name } })
       .from(customerCases)
       .innerJoin(customers, eq(customers.id, customerCases.customerId))
       .leftJoin(users, eq(users.id, customerCases.createdBy))

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { command } from "@/client/api";
 import { useUi } from "@/components/shell/ui-state";
+import { MakePaper } from "@/components/reports/make-paper";
 import { Button, IconButton } from "@/components/ui/button";
 import { AmountField, SelectField, TextField } from "@/components/ui/field";
 import { Figure } from "@/components/ui/figure";
@@ -165,6 +166,7 @@ export function SaleForm({ customer, ...props }: EntryProps & { customer?: { id:
                 <span className="block truncate text-sm font-semibold">{draft.label}</span>
                 <span className="block text-xs text-muted">Saved, not recorded. Tap to finish</span>
               </button>
+              <MakePaper kind="customer_quotation" params={{ draftId: draft.id }}>Quotation</MakePaper>
               <IconButton name="close" label={`Discard ${draft.label}`} onClick={() => discard(draft)} />
             </li>
           ))}

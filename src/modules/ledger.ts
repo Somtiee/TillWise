@@ -159,6 +159,10 @@ interface Fact {
   href?: string;
 }
 
+/** Imported history has no account: the money moved before the accounts here were opened. */
+const accountFact = (account: { id: string; name: string } | null, linked = true) =>
+  account ? { value: account.name, href: linked ? `/finance/accounts/${account.id}` : undefined } : { value: "Imported from older records" };
+
 /** One record of the simpler kinds, as facts to show. Sales and deliveries have pages of their own. */
 export const getTransaction = defineQuery({
   name: "get_transaction",
@@ -169,7 +173,7 @@ export const getTransaction = defineQuery({
   async run(ctx, { type, id }) {
     if (!(visibleTypes(ctx) as readonly string[]).includes(type)) throw new AppError("forbidden", "This needs the manager role");
     const { tx } = ctx;
-    const nobody = { name: users.name, email: users.email };
+    const nobody = { email: users.email, name: users.name };
     const missing = () => new AppError("not_found", "Record not found");
     const shape = (
       row: { status: string; voidReason: string | null; occurredOn: string; createdAt: Date },
@@ -195,7 +199,7 @@ export const getTransaction = defineQuery({
         .select({ expense: expenses, category: expenseCategories.name, account: accounts, supplier: suppliers.name, by: nobody })
         .from(expenses)
         .innerJoin(expenseCategories, eq(expenseCategories.slug, expenses.category))
-        .innerJoin(accounts, eq(accounts.id, expenses.accountId))
+        .leftJoin(accounts, eq(accounts.id, expenses.accountId))
         .leftJoin(suppliers, eq(suppliers.id, expenses.supplierId))
         .leftJoin(users, eq(users.id, expenses.createdBy))
         .where(eq(expenses.id, id));
@@ -208,7 +212,7 @@ export const getTransaction = defineQuery({
         voidCommand: "void_expense",
         facts: [
           { label: "Category", value: row.category },
-          { label: "Paid from", value: row.account.name, href: `/finance/accounts/${row.account.id}` },
+          { label: "Paid from", ...accountFact(row.account) },
           { label: "Method", value: expense.method },
           row.supplier && { label: "Paid to", value: row.supplier },
           expense.documentRef && { label: "Receipt or bill", value: expense.documentRef },
@@ -265,7 +269,7 @@ export const getTransaction = defineQuery({
     const [row] = await tx
       .select({ payment: payments, account: accounts, sale: sales.number, purchase: purchases.number, customer: customers.name, supplier: suppliers.name, by: nobody })
       .from(payments)
-      .innerJoin(accounts, eq(accounts.id, payments.accountId))
+      .leftJoin(accounts, eq(accounts.id, payments.accountId))
       .leftJoin(sales, eq(sales.id, payments.saleId))
       .leftJoin(purchases, eq(purchases.id, payments.purchaseId))
       .leftJoin(customers, eq(customers.id, payments.customerId))
@@ -290,7 +294,7 @@ export const getTransaction = defineQuery({
       flow: inward ? "in" : "out",
       voidCommand: type !== "refund" && (payment.customerId || payment.supplierId) ? "void_payment" : null,
       facts: [
-        { label: inward ? "Received into" : "Paid from", value: row.account.name, href: hasRole(ctx.role, "manager") ? `/finance/accounts/${row.account.id}` : undefined },
+        { label: inward ? "Received into" : "Paid from", ...accountFact(row.account, hasRole(ctx.role, "manager")) },
         { label: "Method", value: payment.method },
         payment.reference && { label: "Reference", value: payment.reference },
         payment.note && { label: "Note", value: payment.note },

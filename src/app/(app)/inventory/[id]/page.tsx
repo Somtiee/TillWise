@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { type Movement, MovementTable } from "@/components/movement-table";
 import { Meter, Picture, StockChip } from "@/components/product-parts";
@@ -108,6 +109,7 @@ export default async function ProductPage({ params }: PageProps<"/inventory/[id]
             </OpenEntry>
           )}
         </Card>
+        <div className="@3xl:col-span-2"><Papers ctx={ctx} order={3} record={{ type: "product", id: product.id, label: product.name }} upload={{ category: "product_record" }} /></div>
         <Card title="Stock history" order={3} flush className="@3xl:col-span-2" action={history.total > history.rows.length && <Link href={`/inventory/movements?product=${id}`} className="font-semibold text-brand hover:underline">See all {history.total}</Link>}>
           {history.rows.length === 0 ? <Empty icon="count" title="No stock recorded yet">Receive a delivery, or count what is on the shelf.</Empty> : <MovementTable rows={history.rows} product={false} isManager={isManager} />}
         </Card>

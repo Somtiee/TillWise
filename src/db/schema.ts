@@ -10,6 +10,9 @@
  *   Column-level grants in the security migration enforce this for the runtime role.
  */
 import type { TaxLine } from "@/core/sale-math";
+import type { Extraction } from "@/documents/extraction";
+import type { ImportSettings, ImportSheet } from "@/imports/types";
+import type { ReportDoc } from "@/reports/doc";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -42,7 +45,9 @@ export const paymentDirectionEnum = pgEnum("payment_direction", ["in", "out"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["cash", "transfer", "card", "other"]);
 export const purchaseStatusEnum = pgEnum("purchase_status", ["ordered", "received", "voided"]);
 export const quotationStatusEnum = pgEnum("quotation_status", ["open", "accepted", "declined", "expired"]);
-export const documentStatusEnum = pgEnum("document_status", ["uploading", "stored", "indexed", "failed", "archived"]);
+export const documentStatusEnum = pgEnum("document_status", [
+  "uploading", "uploaded", "queued", "processing", "awaiting_review", "approved", "linked", "failed",
+]);
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "executed", "rejected"]);
 export const approvalLevelEnum = pgEnum("approval_level", ["confirm", "owner"]);
 export const actorEnum = pgEnum("actor_type", ["user", "agent", "system"]);
@@ -103,6 +108,10 @@ export const businesses = pgTable("businesses", {
   timezone: text("timezone").notNull(),
   address: text("address"),
   logoUrl: text("logo_url"),
+  /** Printed on invoices, receipts, orders and statements. */
+  phone: text("phone"),
+  email: text("email"),
+  taxNumber: text("tax_number"),
   /** Owner-set preferences (phone layout, voice, approvals copy). JSON so new keys don't need migrations. */
   preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   /** Expenses above this need the owner's approval when recorded by anyone else. */
@@ -228,6 +237,13 @@ export const productImages = pgTable(
   ],
 );
 
+/** The business's logo, for its documents. The newest row counts. */
+export const businessLogos = pgTable(
+  "business_logos",
+  { id: id(), businessId: businessId(), mimeType: text("mime_type").notNull(), bytes: bytea("bytes").notNull(), createdAt: createdAt() },
+  (t) => [index("business_logos_business_idx").on(t.businessId, t.createdAt)],
+);
+
 /** Append-only stock ledger. Stock on hand is always the sum of deltas; it is never stored. */
 export const stockMovements = pgTable(
   "stock_movements",
@@ -321,6 +337,8 @@ export const sales = pgTable(
     /** The number on the shop's own receipt or invoice, if it has one. */
     reference: text("reference"),
     note: text("note"),
+    /** Brought in from old records. It counts in totals and debts, but the goods left before stock was kept here. */
+    imported: boolean("imported").notNull().default(false),
     ...voidColumns(),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
@@ -459,7 +477,9 @@ export const payments = pgTable(
     purchaseId: uuid("purchase_id"),
     /** Set on a refund: the return it was paid for. */
     returnId: uuid("return_id"),
-    accountId: uuid("account_id").notNull(),
+    /** Empty only for money that moved before the accounts here were opened. Their opening balances already include it. */
+    accountId: uuid("account_id"),
+    imported: boolean("imported").notNull().default(false),
     amountMinor: minor("amount_minor").notNull(),
     method: paymentMethodEnum("method").notNull(),
     reference: text("reference"),
@@ -480,6 +500,7 @@ export const payments = pgTable(
     tenantFk("payments_purchase_fk", [t.businessId, t.purchaseId], purchases),
     tenantFk("payments_return_fk", [t.businessId, t.returnId], saleReturns),
     tenantFk("payments_account_fk", [t.businessId, t.accountId], accounts),
+    check("payments_account_known", sql`(${t.accountId} is null) = ${t.imported}`),
     check("payments_amount_positive", sql`${t.amountMinor} > 0`),
     check(
       "payments_direction_consistent",
@@ -562,7 +583,9 @@ export const expenses = pgTable(
     amountMinor: minor("amount_minor").notNull(),
     method: paymentMethodEnum("method").notNull(),
     occurredOn: date("occurred_on").notNull(),
-    accountId: uuid("account_id").notNull(),
+    /** Empty only for money that left before the accounts here were opened. */
+    accountId: uuid("account_id"),
+    imported: boolean("imported").notNull().default(false),
     supplierId: uuid("supplier_id"),
     /** Number on the paper receipt or bill that backs this up. */
     documentRef: text("document_ref"),
@@ -573,6 +596,7 @@ export const expenses = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    unique("expenses_tenant_key").on(t.businessId, t.id),
     index("expenses_date_idx").on(t.businessId, t.occurredOn),
     tenantFk("expenses_supplier_fk", [t.businessId, t.supplierId], suppliers),
     tenantFk("expenses_document_fk", [t.businessId, t.documentId], documents),
@@ -582,6 +606,7 @@ export const expenses = pgTable(
       columns: [t.businessId, t.category],
       foreignColumns: [expenseCategories.businessId, expenseCategories.slug],
     }),
+    check("expenses_account_known", sql`(${t.accountId} is null) = ${t.imported}`),
     check("expenses_amount_positive", sql`${t.amountMinor} > 0`),
   ],
 );
@@ -813,27 +838,95 @@ export const purchaseItems = pgTable(
 
 // ── Documents ────────────────────────────────────────────────────────────────
 
-/** Metadata for a file whose bytes live in Box. */
+/** Extra kinds of document a business adds to the built-in list in src/documents/categories.ts. */
+export const documentCategories = pgTable(
+  "document_categories",
+  { id: id(), businessId: businessId(), name: text("name").notNull(), createdAt: createdAt() },
+  (t) => [
+    unique("document_categories_tenant_key").on(t.businessId, t.id),
+    uniqueIndex("document_categories_name_key").on(t.businessId, sql`lower(${t.name})`),
+  ],
+);
+
+/** What is known about a file. Its bytes live in a file store (src/storage), found by provider and id. */
 export const documents = pgTable(
   "documents",
   {
     id: id(),
     businessId: businessId(),
     title: text("title").notNull(),
-    kind: text("kind").notNull().default("other"),
+    /** A built-in category, or "custom" with category_id. */
+    kind: text("kind").notNull().default("general"),
+    categoryId: uuid("category_id"),
+    /** What the person's file was called. Shown, never used as a path. */
     fileName: text("file_name").notNull(),
+    /** Worked out from the bytes, never taken from the browser. */
     mimeType: text("mime_type").notNull(),
     sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
     sha256: text("sha256").notNull(),
-    boxFileId: text("box_file_id"),
+    storageProvider: text("storage_provider"),
+    storageId: text("storage_id"),
     status: documentStatusEnum("status").notNull().default("uploading"),
     error: text("error"),
+    /** "uploaded" by a person, or "generated" by TILLWISE from its own records. */
+    origin: text("origin").notNull().default("uploaded"),
+    documentDate: date("document_date"),
+    reference: text("reference"),
+    notes: text("notes"),
+    customerId: uuid("customer_id"),
+    supplierId: uuid("supplier_id"),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     uploadedBy: uuid("uploaded_by").references(() => users.id),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique("documents_tenant_key").on(t.businessId, t.id),
-    uniqueIndex("documents_box_file_key").on(t.boxFileId).where(sql`${t.boxFileId} is not null`),
+    uniqueIndex("documents_storage_key").on(t.storageProvider, t.storageId).where(sql`${t.storageId} is not null`),
+    index("documents_hash_idx").on(t.businessId, t.sha256),
+    index("documents_created_idx").on(t.businessId, t.createdAt),
+    index("documents_customer_idx").on(t.businessId, t.customerId),
+    index("documents_supplier_idx").on(t.businessId, t.supplierId),
+    tenantFk("documents_category_fk", [t.businessId, t.categoryId], documentCategories),
+    tenantFk("documents_customer_fk", [t.businessId, t.customerId], customers),
+    tenantFk("documents_supplier_fk", [t.businessId, t.supplierId], suppliers),
+    check("documents_category_consistent", sql`(${t.kind} = 'custom') = (${t.categoryId} is not null)`),
+    check("documents_storage_consistent", sql`(${t.storageProvider} is null) = (${t.storageId} is null)`),
+    check("documents_origin_valid", sql`${t.origin} in ('uploaded', 'generated')`),
+  ],
+);
+
+/** The record a document backs up. Unlinking keeps the row, so the history of a document stays whole. */
+export const documentLinks = pgTable(
+  "document_links",
+  {
+    id: id(),
+    businessId: businessId(),
+    documentId: uuid("document_id").notNull(),
+    saleId: uuid("sale_id"),
+    purchaseId: uuid("purchase_id"),
+    orderId: uuid("order_id"),
+    quotationId: uuid("quotation_id"),
+    expenseId: uuid("expense_id"),
+    productId: uuid("product_id"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedBy: uuid("removed_by").references(() => users.id),
+  },
+  (t) => [
+    index("document_links_document_idx").on(t.businessId, t.documentId),
+    uniqueIndex("document_links_live_key")
+      .on(t.businessId, t.documentId, sql`coalesce(${t.saleId}, ${t.purchaseId}, ${t.orderId}, ${t.quotationId}, ${t.expenseId}, ${t.productId})`)
+      .where(sql`${t.removedAt} is null`),
+    tenantFk("document_links_document_fk", [t.businessId, t.documentId], documents),
+    tenantFk("document_links_sale_fk", [t.businessId, t.saleId], sales),
+    tenantFk("document_links_purchase_fk", [t.businessId, t.purchaseId], purchases),
+    tenantFk("document_links_order_fk", [t.businessId, t.orderId], purchaseOrders),
+    tenantFk("document_links_quotation_fk", [t.businessId, t.quotationId], quotations),
+    tenantFk("document_links_expense_fk", [t.businessId, t.expenseId], expenses),
+    tenantFk("document_links_product_fk", [t.businessId, t.productId], products),
+    check("document_links_one_record", sql`num_nonnulls(${t.saleId}, ${t.purchaseId}, ${t.orderId}, ${t.quotationId}, ${t.expenseId}, ${t.productId}) = 1`),
   ],
 );
 
@@ -854,22 +947,110 @@ export const documentChunks = pgTable(
   ],
 );
 
+/** What was read from a document, and what a person then said is right. Append-only: the newest row counts. */
+export const documentExtractions = pgTable(
+  "document_extractions",
+  {
+    id: id(),
+    businessId: businessId(),
+    documentId: uuid("document_id").notNull(),
+    /** False: proposed by a reader. True: checked by a person. Only a checked one may be used for records. */
+    reviewed: boolean("reviewed").notNull(),
+    /** What produced it, such as "rules" or "person". */
+    method: text("method").notNull(),
+    fields: jsonb("fields").$type<Extraction>().notNull(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("document_extractions_document_idx").on(t.businessId, t.documentId, t.createdAt),
+    tenantFk("document_extractions_document_fk", [t.businessId, t.documentId], documents),
+  ],
+);
+
+export const importStatusEnum = pgEnum("import_status", ["draft", "imported", "discarded"]);
+
+/** A spreadsheet on its way into the records. Its cells are copied here, so what is checked is exactly what is saved. */
+export const imports = pgTable(
+  "imports",
+  {
+    id: id(),
+    businessId: businessId(),
+    documentId: uuid("document_id").notNull(),
+    kind: text("kind").notNull(),
+    status: importStatusEnum("status").notNull().default("draft"),
+    sheets: jsonb("sheets").$type<ImportSheet[]>().notNull(),
+    settings: jsonb("settings").$type<ImportSettings>().notNull(),
+    summary: jsonb("summary").$type<Record<string, number>>(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    importedAt: timestamp("imported_at", { withTimezone: true }),
+    importedBy: uuid("imported_by").references(() => users.id),
+  },
+  (t) => [
+    unique("imports_tenant_key").on(t.businessId, t.id),
+    index("imports_status_idx").on(t.businessId, t.status, t.updatedAt),
+    tenantFk("imports_document_fk", [t.businessId, t.documentId], documents),
+  ],
+);
+
+/** What became of each row. The fingerprint is how the same row is recognised if it is ever uploaded again. */
+export const importRows = pgTable(
+  "import_rows",
+  {
+    id: id(),
+    businessId: businessId(),
+    importId: uuid("import_id").notNull(),
+    rowNumber: integer("row_number").notNull(),
+    outcome: text("outcome").notNull(),
+    kind: text("kind").notNull(),
+    fingerprint: text("fingerprint"),
+    recordType: text("record_type"),
+    recordId: uuid("record_id"),
+    note: text("note"),
+  },
+  (t) => [
+    unique("import_rows_row_key").on(t.businessId, t.importId, t.rowNumber),
+    index("import_rows_fingerprint_idx").on(t.businessId, t.kind, t.fingerprint),
+    tenantFk("import_rows_import_fk", [t.businessId, t.importId], imports),
+    check("import_rows_outcome_valid", sql`${t.outcome} in ('created', 'updated', 'duplicate', 'excluded')`),
+  ],
+);
+
+/**
+ * Something TILLWISE wrote out, exactly as it stood at that moment. PDF, Excel and CSV files are drawn from `figures`,
+ * so they can never differ from each other or change later. Making it again adds a row with the next revision.
+ */
 export const reports = pgTable(
   "reports",
   {
     id: id(),
     businessId: businessId(),
     kind: text("kind").notNull(),
-    periodStart: date("period_start").notNull(),
-    periodEnd: date("period_end").notNull(),
-    /** Figures as calculated at generation time. Narrative text may quote these but never replaces them. */
-    figures: jsonb("figures").notNull(),
+    reference: text("reference").notNull(),
+    revision: integer("revision").notNull().default(1),
+    title: text("title").notNull(),
+    periodStart: date("period_start"),
+    periodEnd: date("period_end"),
+    /** The sale, order, customer or supplier it is about. */
+    subjectId: uuid("subject_id"),
+    /** What was asked for, so the current records can be compared with this copy. */
+    request: jsonb("request").$type<Record<string, unknown>>().notNull(),
+    figures: jsonb("figures").$type<ReportDoc>().notNull(),
+    /** Hash of the figures without the moment they were made. */
+    contentHash: text("content_hash").notNull(),
     narrative: text("narrative"),
     documentId: uuid("document_id"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [tenantFk("reports_document_fk", [t.businessId, t.documentId], documents)],
+  (t) => [
+    unique("reports_reference_key").on(t.businessId, t.reference, t.revision),
+    index("reports_created_idx").on(t.businessId, t.createdAt),
+    index("reports_subject_idx").on(t.businessId, t.subjectId),
+    tenantFk("reports_document_fk", [t.businessId, t.documentId], documents),
+  ],
 );
 
 // ── Copilot ──────────────────────────────────────────────────────────────────

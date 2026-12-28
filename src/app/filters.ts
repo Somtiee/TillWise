@@ -1,6 +1,7 @@
 /** Turns a page's address into query input. The pages and the CSV exports share it, so both always mean the same rows. */
 import { z } from "zod";
 import { type Ctx, today } from "@/core/context";
+import { CATEGORY_KEYS } from "@/documents/categories";
 import { ENTRY_TYPES, type EntryType } from "@/modules/ledger";
 import { firstWeekday, periodOf } from "./period";
 
@@ -70,3 +71,15 @@ export const ledgerFilters = (params: Params, ctx: Ctx) => {
     ...dates(params, ctx),
   };
 };
+
+export const documentFilters = (params: Params, ctx: Ctx) => ({
+  search: text(params.q),
+  category: one(params.category, CATEGORY_KEYS) ?? id(params.category),
+  status: one(params.status, ["uploaded", "queued", "processing", "awaiting_review", "approved", "linked", "failed"]),
+  origin: one(params.origin, ["uploaded", "generated"]),
+  customerId: id(params.customer),
+  supplierId: id(params.supplier),
+  archived: params.show === "archived",
+  sort: one(params.sort, ["newest", "oldest", "name", "date", "largest"]),
+  ...dates(params, ctx),
+});

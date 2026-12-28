@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import type { LinkType } from "@/documents/categories";
 
 /** What a form about a product needs to know about it. */
 export interface ProductRef {
@@ -50,9 +51,11 @@ export type Entry =
   | { kind: "quotation"; supplier?: { id: string; name: string } }
   | { kind: "order"; supplier?: { id: string; name: string }; quotationId?: string; prefill?: OrderPrefill }
   | { kind: "receive_order"; orderId: string; orderNumber: number; supplier: { id: string; name: string }; items: { productId: string; name: string; unit: string; outstanding: string; unitCost: string; unitCostMinor: number }[] }
-  | { kind: "supplier_invoice"; purchase: { id: string; number: number; reference: string | null; dueOn: string | null; totalMinor: number } }
+  | { kind: "supplier_invoice"; purchase: { id: string; number: number; reference: string | null; dueOn: string | null; totalMinor: number }; prefill?: { reference?: string; invoicedOn?: string; dueOn?: string; total?: string } }
   | { kind: "customer_case"; customer: { id: string; name: string } }
   | { kind: "reminder"; prefill?: { title?: string; customerId?: string; supplierId?: string; saleId?: string; purchaseId?: string; orderId?: string; kind?: "follow_up" | "overdue_receivable" | "supplier_payable" | "delivery" | "approval" | "generic" } }
+  /** Files, and what they belong to when they were added from a record's own page. */
+  | { kind: "upload"; files?: File[]; category?: string; supplierId?: string; customerId?: string; link?: { type: LinkType; id: string; label: string } }
   /** Any one command that only needs a reason, a name or a yes. */
   | { kind: "confirm"; command: string; input: Record<string, unknown>; title: string; note: string; label: string; ask?: { field: "reason" | "name"; label: string; placeholder?: string; value?: string }; danger?: boolean };
 

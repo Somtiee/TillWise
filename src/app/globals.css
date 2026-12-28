@@ -96,6 +96,7 @@
   --color-paper: var(--paper);
   --color-paper-ink: var(--paper-ink);
   --color-paper-muted: var(--paper-muted);
+  --color-paper-line: var(--paper-line);
   --color-scrim: var(--scrim);
 
   --radius-control: 0.625rem;

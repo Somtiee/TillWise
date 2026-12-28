@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
+import { Papers } from "@/components/documents/papers";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { QuoteStatus } from "@/components/procurement";
 import { Page } from "@/components/shell/page";
@@ -68,6 +69,7 @@ export default async function QuotationPage({ params }: PageProps<"/suppliers/qu
             )}
           />
         </Card>
+        <div className="grid min-w-0 gap-4">
         <Card title="Terms" action={<QuoteStatus status={quote.status} expired={quote.expired} />} order={2}>
           <Facts
             rows={[
@@ -84,6 +86,8 @@ export default async function QuotationPage({ params }: PageProps<"/suppliers/qu
             ]}
           />
         </Card>
+        <Papers ctx={ctx} order={3} record={{ type: "quotation", id: quote.id, label: `Quotation from ${supplier.name}` }} upload={{ category: "supplier_quotation", supplierId: supplier.id }} />
+        </div>
       </div>
     </Page>
   );
