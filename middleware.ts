@@ -10,20 +10,11 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-const PUBLIC = [
-  /^\/welcome$/,
-  /^\/sign-in$/,
-  /^\/callback$/,
-  /^\/api\/auth\//,
-  /^\/api\/health$/,
-  /^\/_next\//,
-  /^\/favicon\.ico$/,
-  /^\/opengraph-image\.png$/,
-  /^\/icon\./,
-  /^\/apple-icon\./,
-  /^\/manifest\.webmanifest$/,
-  /^\/brand\//,
-];
+/**
+ * Paths a signed-out visitor may reach, in the path syntax authkitProxy expects (not regular expressions).
+ * "/" is here so its own page can send visitors to /welcome. Files with an extension never reach this code.
+ */
+const PUBLIC = ["/", "/welcome", "/callback", "/api/health", "/api/auth/:path*"];
 
 export const config = { matcher: ["/((?!_next/|.*\\.).*)"] };
 
@@ -31,11 +22,10 @@ async function workosMiddleware(request: NextRequest) {
   // authkitProxy imported dynamically so pure-dev images do not need @workos-inc/authkit-nextjs at
   // runtime. The module does run under `pnpm build`; it is only skipped when WorkOS is unset.
   const { authkitProxy } = await import("@workos-inc/authkit-nextjs");
-  const unauthenticatedPaths = PUBLIC.map((p) => p.source).map((s) => s.replace(/^\^|\$$/g, ""));
   const proxy = authkitProxy({
     middlewareAuth: {
       enabled: true,
-      unauthenticatedPaths: [...unauthenticatedPaths, "/welcome", "/sign-in", "/callback"],
+      unauthenticatedPaths: [...PUBLIC],
     },
   });
   return proxy(request, undefined as never);
