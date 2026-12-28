@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { products } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
-import type { Ctx } from "@/core/context";
+import { type Ctx, today } from "@/core/context";
 import { addMember, decide, everything, execute, newBusiness, newProduct, query, submit } from "./helpers";
 
 let owner: Ctx;
@@ -168,5 +168,36 @@ describe("idempotency", () => {
     await expect(submit(owner, "record_sale", input, key)).rejects.toThrow(/Not enough/);
     await execute(owner, "adjust_stock", { productId, countedQuantity: "5", reason: "Delivery" });
     expect((await submit(owner, "record_sale", input, key)).status).toBe("executed");
+  });
+});
+
+describe("daily totals", () => {
+  it("adds up to the period's totals, with every day present and voided records left out", async () => {
+    const shop = await newBusiness();
+    const day = (days: number) => today(shop.business.timezone, new Date(Date.now() - days * 86_400_000));
+    const productId = await newProduct(shop);
+    const customerId = (await execute(shop, "create_customer", { name: "Ada" })).customerId;
+    await execute(shop, "record_sale", { items: [{ productId, quantity: "2" }], customerId, payment: { method: "cash", amount: "1000" }, tax: "75", occurredOn: day(3) });
+    await execute(shop, "record_customer_payment", { customerId, amount: "500.50", method: "transfer", occurredOn: day(1) });
+    await execute(shop, "record_expense", { category: "transport", description: "Fuel", amount: "320.25", method: "cash", occurredOn: day(1) });
+    const { expenseId } = await execute(shop, "record_expense", { category: "rent", description: "Mistake", amount: "900", method: "cash", occurredOn: day(2) });
+    await execute(shop, "void_expense", { expenseId, reason: "Entered twice" });
+
+    const period = { from: day(3), to: day(0) };
+    const days = await query(shop, "daily_totals", period);
+    const totals = await query(shop, "business_summary", period);
+    expect(days.map((item: any) => item.date)).toEqual([day(3), day(2), day(1), day(0)]);
+    for (const field of ["revenue", "cashIn", "cashOut"]) {
+      expect(days.reduce((sum: number, item: any) => sum + item[field].minor, 0)).toBe(totals[field].minor);
+    }
+    expect(totals).toMatchObject({ revenue: { minor: 3000_00 }, cashIn: { minor: 1500_50 }, cashOut: { minor: 320_25 } });
+  });
+
+  it("refuses staff, and periods too long to chart", async () => {
+    const shop = await newBusiness();
+    const period = { from: "2026-01-01", to: "2026-04-02" };
+    expect(await query(shop, "daily_totals", period)).toHaveLength(92);
+    await expect(query(shop, "daily_totals", { ...period, to: "2026-04-03" })).rejects.toThrow("92 days");
+    await expect(query(await addMember(shop, "staff"), "daily_totals", period)).rejects.toThrow();
   });
 });

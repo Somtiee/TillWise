@@ -44,6 +44,8 @@ Postgres later without code changes.
 | `src/integrations` | Partner services, through the connector gateway |
 | `src/auth` | Session to `Ctx`. The only place identity enters |
 | `src/app` | Pages and thin HTTP routes |
+| `src/components`, `src/client` | Interface and its calls to the HTTP API. See [DESIGN.md](DESIGN.md) |
+| `src/sample` | Presentation data for modules that do not exist yet. Never a business record |
 
 ## The operations engine
 
@@ -73,6 +75,7 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
 | `POST /api/commands/:name` | Submit any registered command. Needs `Idempotency-Key: <uuid>` |
 | `POST /api/approvals/:id` | `{ "decision": "approve" \| "reject" }`. People only |
 | `POST /api/copilot` | `{ text, conversationId? }`, streams newline-delimited JSON events |
+| `POST /api/workspace` | `{ businessId }`. Switches between the signed-in person's own businesses |
 | `GET /api/health` | Database check |
 
 Success is `{ data }`, failure is `{ error: { code, message } }`. Document upload and the WorkOS callback will be their own

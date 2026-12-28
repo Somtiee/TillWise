@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { auditEvents, businesses, memberships } from "@/db/schema";
+import { auditEvents, businesses, memberships, users } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { Business, Role } from "@/core/context";
 
@@ -47,4 +47,11 @@ export async function businessesOf(userId: string): Promise<{ business: Business
       .where(eq(memberships.userId, userId))
       .orderBy(memberships.createdAt),
   );
+}
+
+export async function profileOf(userId: string): Promise<{ email: string; name: string | null }> {
+  return withTenant({ businessId: null, userId }, async (tx) => {
+    const [user] = await tx.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId));
+    return user!;
+  });
 }

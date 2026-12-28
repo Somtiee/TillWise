@@ -17,5 +17,7 @@ Rules that must hold:
   `app_secure_tenant_table('name')` plus any UPDATE grants in its migration. `tests/isolation.test.ts` checks this.
 - Partner APIs are called through Sprites connectors (`src/integrations/gateway.ts`), so no partner keys in the app.
 - The copilot transcript is append-only and the registry order is part of its cached prefix: append new operations.
+- Interface work follows docs/DESIGN.md: tokens not hex, container breakpoints, `<Figure>` for amounts, sample data only inside
+  `<SampleFrame>`.
 
 Before finishing: `pnpm typecheck && pnpm test && pnpm build`.

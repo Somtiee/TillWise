@@ -6,11 +6,12 @@
  * requests are refused. DEV_USER_EMAIL signs in a local user in development only.
  */
 import { sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { cache } from "react";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { withTenant } from "@/db/tenant";
-import { businessesOf } from "@/modules/business";
+import { businessesOf, profileOf } from "@/modules/business";
 
 export async function upsertUser(identity: { workosUserId: string; email: string; name?: string }): Promise<string> {
   return withTenant({ businessId: null, userId: null }, async (tx) => {
@@ -27,9 +28,24 @@ async function currentUserId(): Promise<string> {
   return upsertUser({ workosUserId: `dev:${email}`, email });
 }
 
-export const getCtx = cache(async (): Promise<Ctx> => {
+/** Remembers which business a person last worked in. It only picks among their own memberships. */
+export const BUSINESS_COOKIE = "tw_business";
+
+const getMemberships = cache(async () => {
   const userId = await currentUserId();
-  const [membership] = await businessesOf(userId);
+  return { userId, memberships: await businessesOf(userId) };
+});
+
+export const getCtx = cache(async (): Promise<Ctx> => {
+  const { userId, memberships } = await getMemberships();
+  const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value;
+  const membership = memberships.find(({ business }) => business.id === chosen) ?? memberships[0];
   if (!membership) throw new AppError("forbidden", "You are not a member of any business yet");
   return { ...membership, userId, via: "user" };
 });
+
+/** Who is signed in and every business they can switch to. For the application shell only. */
+export async function getAccount() {
+  const { userId, memberships } = await getMemberships();
+  return { profile: await profileOf(userId), memberships };
+}

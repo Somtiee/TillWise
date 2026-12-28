@@ -1,36 +1,206 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
 
+/*
+ * TILLWISE design tokens.
+ * The palette is a carbon-copy receipt book: carbon-blue ink on cool white, with the pink duplicate slip
+ * for money going out and for anything still waiting on a person. Every token has a light and dark step.
+ */
 :root {
   color-scheme: light dark;
-  --page: light-dark(#f2f4f1, #111513);
-  --surface: light-dark(#ffffff, #1a1f1c);
-  --ink: light-dark(#17211c, #eef2ef);
-  --muted: light-dark(#56645c, #a3b0a8);
-  --line: light-dark(#dbe1dc, #2d3530);
-  --brand: light-dark(#14604a, #6cc7a6);
-  --on-brand: light-dark(#ffffff, #0d1f18);
-  --warn: light-dark(#8a4b00, #f0b45f);
-  --danger: light-dark(#a32020, #f59a94);
+
+  --page: light-dark(#f1f3f9, #0d0f1d);
+  --surface: light-dark(#ffffff, #161929);
+  --raised: light-dark(#ffffff, #1d2136);
+  --sunken: light-dark(#e6e9f3, #10131f);
+  --ink: light-dark(#12152b, #eef0fa);
+  --muted: light-dark(#575d7a, #a2a8c6);
+  --line: light-dark(#dce0ec, #282d45);
+  --line-strong: light-dark(#8289a6, #666d8e);
+
+  --brand: light-dark(#2743d3, #8d9dff);
+  --brand-hover: light-dark(#1d35b3, #a5b2ff);
+  --on-brand: light-dark(#ffffff, #0d1030);
+  --brand-soft: light-dark(#e7ebff, #232a52);
+
+  /* Money in and money out. Checked for colour-blind separation and contrast in both themes. */
+  --in: light-dark(#2743d3, #7d90ff);
+  --out: light-dark(#e0559a, #e0559a);
+  --slip: light-dark(#fdeaf3, #35203a);
+  --slip-line: light-dark(#eeb0cf, #6d3b60);
+
+  --ok: light-dark(#0d6e46, #5fd09a);
+  --ok-soft: light-dark(#dff5ea, #15352a);
+  --warn: light-dark(#8a4b00, #f2b765);
+  --warn-soft: light-dark(#fdeed8, #3a2a14);
+  --danger: light-dark(#b0231f, #ff9f97);
+  --danger-soft: light-dark(#fde7e5, #42201f);
+
+  /* The till: a carbon panel with a paper roll. Paper stays paper in the dark. */
+  --till: light-dark(#2036b4, #1b2766);
+  --till-slot: light-dark(#101c68, #0b1136);
+  --on-till: #ffffff;
+  --paper: light-dark(#ffffff, #dfe3f5);
+  --paper-ink: #12152b;
+  --paper-muted: #4d5371;
+  --paper-line: light-dark(#c9cfe2, #aab1cd);
+
+  --elev-card: 0 1px 2px rgb(18 21 43 / 0.05);
+  --elev-pop: 0 18px 50px -12px rgb(12 15 40 / 0.35);
+
+  /* Motion. One curve for things arriving, one for things leaving. */
+  --curve-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --curve-in: cubic-bezier(0.55, 0, 0.8, 0.4);
+  --curve-print: cubic-bezier(0.3, 0.1, 0.25, 1);
+
+  --sidebar: 15.5rem;
+  --topbar: 4rem;
+  --tabbar: 4.25rem;
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-sidebar="closed"] { --sidebar: 4.5rem; }
 
 @theme inline {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
   --color-page: var(--page);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-on-brand: var(--on-brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-in: var(--in);
+  --color-out: var(--out);
+  --color-slip: var(--slip);
+  --color-slip-line: var(--slip-line);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
   --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-till: var(--till);
+  --color-till-slot: var(--till-slot);
+  --color-on-till: var(--on-till);
+  --color-paper: var(--paper);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-muted: var(--paper-muted);
+
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+  --radius-sheet: 1.25rem;
+  --shadow-card: var(--elev-card);
+  --shadow-pop: var(--elev-pop);
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+
+  --ease-out: var(--curve-out);
 }
 
-body {
-  background: var(--page);
-  color: var(--ink);
+@layer base {
+  html { font-size: 100%; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--page); color: var(--ink); font-family: var(--font-sans); font-size: 0.9375rem; line-height: 1.5; font-synthesis: none; }
+  h1, h2, h3 { text-wrap: balance; }
+  button, [role="button"], a, label, summary { touch-action: manipulation; }
+  button:not(:disabled), select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  ::selection { background: var(--brand); color: var(--on-brand); }
+  /* iOS zooms into any field smaller than 16px. */
+  @media (pointer: coarse) { input, select, textarea { font-size: 1rem !important; } }
 }
 
-:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+/* Archivo has a width axis. Titles and figures are set slightly wide, like the wordmark. */
+@utility display { font-stretch: 114%; font-weight: 680; letter-spacing: -0.02em; }
+@utility figures { font-stretch: 108%; font-weight: 640; letter-spacing: -0.015em; }
+
+/* Receipt paper: a torn lower edge, and dotted leaders between a line's name and its amount. */
+@utility torn {
+  --tooth: 11px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 0 / var(--tooth) 100%;
+}
+@utility leader {
+  flex: 1; min-width: 0.25rem; align-self: flex-end; height: 0; margin: 0 0.3rem 0.36em;
+  border-bottom: 1.5px dotted var(--paper-line);
+}
+
+/* ---------- Motion primitives ---------- */
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes print { from { transform: translateY(-101%); } }
+@keyframes roll { from { transform: translateY(0); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes feed { 0%, 100% { transform: translateY(-46%); } 55%, 80% { transform: translateY(0); } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+@keyframes pop-out { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes ring { 0%, 100% { rotate: 0deg; } 20% { rotate: 13deg; } 45% { rotate: -10deg; } 70% { rotate: 5deg; } }
+
+/* Staggered entrance: set --i on each item. */
+@utility rise { animation: rise 560ms var(--curve-out) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+@utility grow-x { transform-origin: left; animation: grow-x 700ms var(--curve-out) backwards; animation-delay: calc(var(--i, 0) * 55ms + 160ms); }
+@utility pop {
+  transform-origin: var(--radix-popper-transform-origin, top);
+  &[data-state="open"], &[data-state="delayed-open"], &[data-state="instant-open"] { animation: pop-in 190ms var(--curve-out); }
+  &[data-state="closed"] { animation: pop-out 120ms var(--curve-in) forwards; }
+}
+@utility skeleton {
+  border-radius: 0.5rem;
+  background: linear-gradient(100deg, var(--sunken) 35%, color-mix(in oklab, var(--sunken), var(--ink) 7%) 50%, var(--sunken) 65%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@utility press {
+  transition: transform 160ms var(--curve-out), background-color 160ms, border-color 160ms, color 160ms, box-shadow 160ms;
+  &:active:not(:disabled) { transform: scale(0.97); }
+}
+
+/* Figures roll into place like the number wheels of a till. The real text sits beside them for screen readers. */
+.wheel { position: relative; display: inline-block; line-height: 1.2; clip-path: inset(0); font-variant-numeric: tabular-nums; }
+/* An unseen digit gives the wheel its width and baseline; the strip of ten rolls over it. */
+.wheel::before { content: "0"; visibility: hidden; }
+.wheel > span {
+  position: absolute; inset: 0 0 auto; display: flex; flex-direction: column; text-align: center; transform: translateY(calc(var(--digit) * -10%));
+  animation: roll 900ms var(--curve-out) backwards; animation-delay: calc(var(--at, 0) * 38ms + 120ms);
+  transition: transform 650ms var(--curve-out);
+}
+
+/* ---------- Page transitions (React <ViewTransition>) ---------- */
+
+@keyframes vt-in { from { opacity: 0; translate: var(--vt-x, 0) var(--vt-y, 0); } }
+@keyframes vt-out { to { opacity: 0; translate: var(--vt-x, 0) var(--vt-y, 0); } }
+::view-transition { pointer-events: none; }
+::view-transition-old(.go-next) { --vt-y: -18px; animation: vt-out 130ms var(--curve-in) both; }
+::view-transition-new(.go-next) { --vt-y: 30px; animation: vt-in 380ms var(--curve-out) 90ms both; }
+::view-transition-old(.go-prev) { --vt-y: 18px; animation: vt-out 130ms var(--curve-in) both; }
+::view-transition-new(.go-prev) { --vt-y: -30px; animation: vt-in 380ms var(--curve-out) 90ms both; }
+@media (max-width: 1023px) {
+  ::view-transition-old(.go-next) { --vt-y: 0; --vt-x: -24px; }
+  ::view-transition-new(.go-next) { --vt-y: 0; --vt-x: 40px; }
+  ::view-transition-old(.go-prev) { --vt-y: 0; --vt-x: 24px; }
+  ::view-transition-new(.go-prev) { --vt-y: 0; --vt-x: -40px; }
+}
+
+/* Theme change: the new theme opens from the control that was pressed. */
+:root[data-theme-change]::view-transition-old(root) { animation: none; }
+:root[data-theme-change]::view-transition-new(root) { animation: theme-open 520ms var(--curve-out); }
+@keyframes theme-open { from { clip-path: circle(0 at var(--tx) var(--ty)); } to { clip-path: circle(150vmax at var(--tx) var(--ty)); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after, ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) {
+    animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important;
+  }
 }

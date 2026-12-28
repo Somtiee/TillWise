@@ -17,6 +17,8 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Postgres: schema, isolation, approvals, audit | Working, covered by tests |
 | Copilot loop, tools, streaming | Tested against a stand-in server only. No real Claude call yet |
 | Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
+| Interface: shell, overview, sales, expenses, stock, customers | Working on real records, checked from 360px to 1920px |
+| Suppliers, Documents and Reports pages | Labelled sample data only. No module behind them yet |
 | Fly.io Sprite deployment | Not started |
 | WorkOS sign-in | Not started. Production refuses all sign-ins until it exists |
 | Box, Pinecone, Deepgram | Not started |
@@ -33,10 +35,10 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Step | Outcome | Prize |
 |---|---|---|
 | 02 WorkOS and deployment | Google sign-in, create a business, invite the team, public URL | WorkOS |
-| 03 Copilot screen | Chat with approval cards and unverified-amount warnings, business memory | Main prize |
+| 03 Copilot | Screen built and tested against a stand-in. Left: a real conversation on the Sprite, saved chats, business memory | Main prize |
 | 04 Document vault | Upload to Box, extract text, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
-| 06 Entry screens | Sales, expenses, stock and customers without the copilot | |
+| 06 Entry screens | Recording works. Left: voiding from the screen, record details, more than 100 rows | |
 | 07 Suppliers | Purchases, receiving stock, quotation comparison | |
 | 08 Reports and briefings | Monthly report filed to Box, scheduled morning briefing | Box |
 | 09 Submission | Demo data, video, description, final security review | |

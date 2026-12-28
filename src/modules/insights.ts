@@ -68,6 +68,52 @@ export const businessSummary = defineQuery({
   },
 });
 
+const MAX_DAYS = 92;
+const DAY_MS = 86_400_000;
+
+/** The same rules as businessSummary, split by day: the days of a period always add up to its totals. */
+export const dailyTotals = defineQuery({
+  name: "daily_totals",
+  description:
+    "Revenue, money in and money out for each day of a period of up to 92 days. Use it for trends and for the best or worst day. For the period's totals use business_summary; never add these up.",
+  input: periodInput.refine(({ from, to }) => Date.parse(to) - Date.parse(from) < MAX_DAYS * DAY_MS, {
+    message: `Choose at most ${MAX_DAYS} days`,
+  }),
+  minRole: "manager",
+  async run(ctx, { from, to }) {
+    const { tx } = ctx;
+    const sold = await tx
+      .select({ date: sales.occurredOn, total: sum(sql`${sales.totalMinor} - ${sales.taxMinor}`) })
+      .from(sales)
+      .where(and(eq(sales.status, "posted"), between(sales.occurredOn, from, to)))
+      .groupBy(sales.occurredOn);
+    const moved = await tx
+      .select({ date: payments.occurredOn, direction: payments.direction, total: sum(payments.amountMinor) })
+      .from(payments)
+      .where(and(eq(payments.status, "posted"), between(payments.occurredOn, from, to)))
+      .groupBy(payments.occurredOn, payments.direction);
+    const spent = await tx
+      .select({ date: expenses.occurredOn, total: sum(expenses.amountMinor) })
+      .from(expenses)
+      .where(and(eq(expenses.status, "posted"), between(expenses.occurredOn, from, to)))
+      .groupBy(expenses.occurredOn);
+
+    const days = new Map<string, { revenue: number; in: number; out: number }>();
+    for (let at = Date.parse(from); at <= Date.parse(to); at += DAY_MS) {
+      days.set(new Date(at).toISOString().slice(0, 10), { revenue: 0, in: 0, out: 0 });
+    }
+    for (const row of sold) days.get(row.date)!.revenue += row.total;
+    for (const row of moved) days.get(row.date)![row.direction] += row.total;
+    for (const row of spent) days.get(row.date)!.out += row.total;
+    return [...days].map(([date, day]) => ({
+      date,
+      revenue: cash(ctx, day.revenue),
+      cashIn: cash(ctx, day.in),
+      cashOut: cash(ctx, day.out),
+    }));
+  },
+});
+
 export const listApprovals = defineQuery({
   name: "list_approvals",
   description: "List requests waiting for a person to approve or confirm.",

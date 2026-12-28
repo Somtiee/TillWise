@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The dev badge sits on top of the mobile tab bar. Build and runtime errors still open their overlay.
+  devIndicators: false,
   async headers() {
     return [
       {

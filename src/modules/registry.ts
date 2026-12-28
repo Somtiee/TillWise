@@ -23,6 +23,7 @@ export const operations: readonly Operation[] = [
   customers.recordCustomerPayment,
   insights.listApprovals,
   insights.listActivity,
+  insights.dailyTotals,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));
