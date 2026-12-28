@@ -37,6 +37,12 @@ export type Entry =
   | { kind: "loss"; product: ProductRef }
   | { kind: "transfer" }
   | { kind: "account"; account?: { id: string; name: string; openingBalance: string; closed: boolean } }
+  | { kind: "edit_customer"; customer: { id: string; name: string; phone?: string | null; email?: string | null; contactPerson?: string | null; address?: string | null; category?: string | null; tags?: string[]; termsDays?: number; status?: "active" | "inactive"; notes?: string | null } }
+  | { kind: "edit_supplier"; supplier: { id: string; name: string; phone?: string | null; email?: string | null; contactPerson?: string | null; address?: string | null; category?: string | null; paymentTerms?: string | null; status?: "active" | "inactive"; notes?: string | null } }
+  | { kind: "quotation"; supplier?: { id: string; name: string } }
+  | { kind: "order"; supplier?: { id: string; name: string }; quotationId?: string; prefill?: { items: { productId: string; quantity: string; unitCost: string }[]; deliveryFee?: string; paymentTerms?: string | null } }
+  | { kind: "receive_order"; orderId: string; orderNumber: number; supplier: { id: string; name: string }; items: { productId: string; name: string; unit: string; outstanding: string; outstandingMilli: number; unitCost: string; unitCostMinor: number }[] }
+  | { kind: "reminder"; prefill?: { title?: string; customerId?: string; supplierId?: string; saleId?: string; purchaseId?: string; orderId?: string; kind?: "follow_up" | "overdue_receivable" | "supplier_payable" | "delivery" | "approval" | "generic" } }
   /** Any one command that only needs a reason, a name or a yes. */
   | { kind: "confirm"; command: string; input: Record<string, unknown>; title: string; note: string; label: string; ask?: { field: "reason" | "name"; label: string; placeholder?: string; value?: string }; danger?: boolean };
 

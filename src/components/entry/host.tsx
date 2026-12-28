@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { type Entry, useUi } from "@/components/shell/ui-state";
-import { AccountForm, ConfirmForm, CountForm, ExpenseForm, LossForm, PaymentForm, PersonForm, TransferForm } from "./forms";
+import { AccountForm, ConfirmForm, CountForm, EditCustomerForm, EditSupplierForm, ExpenseForm, LossForm, PaymentForm, PersonForm, ReminderForm, TransferForm } from "./forms";
+import { OrderForm, ReceiveOrderForm } from "./order-form";
 import { ProductForm } from "./product-form";
+import { QuotationForm } from "./quotation-form";
 import { ReceiveForm } from "./receive-form";
 import { ReturnForm } from "./return-form";
 import { SaleForm } from "./sale-form";
@@ -44,5 +46,17 @@ export function EntryHost() {
       return <AccountForm key={key} account={item.account} {...props} />;
     case "confirm":
       return <ConfirmForm key={key} entry={item} {...props} />;
+    case "edit_customer":
+      return <EditCustomerForm key={key} customer={item.customer} {...props} />;
+    case "edit_supplier":
+      return <EditSupplierForm key={key} supplier={item.supplier} {...props} />;
+    case "quotation":
+      return <QuotationForm key={key} supplier={item.supplier} {...props} />;
+    case "order":
+      return <OrderForm key={key} supplier={item.supplier} quotationId={item.quotationId} prefill={item.prefill} {...props} />;
+    case "receive_order":
+      return <ReceiveOrderForm key={key} entry={item} {...props} />;
+    case "reminder":
+      return <ReminderForm key={key} prefill={item.prefill} {...props} />;
   }
 }

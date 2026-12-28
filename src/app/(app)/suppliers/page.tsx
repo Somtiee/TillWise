@@ -3,6 +3,7 @@ import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { Page } from "@/components/shell/page";
+import { SupplierTabs } from "@/components/section-tabs";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Chip, Empty } from "@/components/ui/states";
 import { DataTable } from "@/components/ui/table";
@@ -32,8 +33,10 @@ export default async function SuppliersPage() {
     <Page>
       <PageHeader title="Suppliers" note="Who you buy from, what has arrived and what you still owe them.">
         <OpenEntry entry={{ kind: "receive" }} variant="primary" icon="truck">Receive stock</OpenEntry>
+        <OpenEntry entry={{ kind: "order" }} icon="briefcase">New order</OpenEntry>
         <OpenEntry entry={{ kind: "supplier" }} icon="plus">Add supplier</OpenEntry>
       </PageHeader>
+      <SupplierTabs current="directory" />
       <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card title="Who you buy from" flush order={1}>
           {suppliers.length === 0 ? (
@@ -43,7 +46,7 @@ export default async function SuppliersPage() {
               {suppliers.map((supplier) => (
                 <li key={supplier.id} className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                   <span className="min-w-0">
-                    <Link href={`/transactions?q=${encodeURIComponent(supplier.name)}`} className="block truncate py-0.5 font-medium hover:text-brand hover:underline">{supplier.name}</Link>
+                    <Link href={`/suppliers/${supplier.id}`} className="block truncate py-0.5 font-medium hover:text-brand hover:underline">{supplier.name}</Link>
                     {supplier.phone && <a href={`tel:${supplier.phone.replace(/[^\d+]/g, "")}`} className="block py-0.5 text-sm text-muted hover:text-brand">{supplier.phone}</a>}
                   </span>
                   <span className="flex shrink-0 items-center gap-3"><Owed supplier={supplier} /><Pay supplier={supplier} /></span>

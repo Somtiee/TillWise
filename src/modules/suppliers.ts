@@ -121,3 +121,64 @@ export const getPurchase = defineQuery({
     };
   },
 });
+
+export const updateSupplier = defineCommand({
+  name: "update_supplier",
+  description: "Update a supplier's details.",
+  input: z.object({
+    supplierId: idInput,
+    name: nameInput.optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.email().or(z.literal("")).optional(),
+    contactPerson: z.string().trim().max(120).optional(),
+    address: z.string().trim().max(300).optional(),
+    category: z.string().trim().max(60).optional(),
+    paymentTerms: z.string().trim().max(120).optional(),
+    status: z.enum(["active", "inactive"]).optional(),
+    notes: z.string().trim().max(500).optional(),
+  }),
+  minRole: "manager",
+  financial: false,
+  async prepare(ctx, input) {
+    const supplier = await loadSupplier(ctx, input.supplierId);
+    return { input, summary: `Update supplier ${supplier.name}`, sensitive: null };
+  },
+  async run(ctx, input) {
+    const { supplierId, email, ...rest } = input;
+    const updates: Record<string, unknown> = { ...rest };
+    if (email !== undefined) updates.email = email === "" ? null : email;
+    await ctx.tx.update(suppliers).set(updates).where(and(eq(suppliers.id, supplierId), isNull(suppliers.archivedAt)));
+    return { result: { supplierId }, audit: { action: "supplier.updated", entityType: "supplier", entityId: supplierId, details: updates } };
+  },
+});
+
+export const getSupplier = defineQuery({
+  name: "get_supplier",
+  description: "One supplier's full profile, with the outstanding balance owed and recent activity.",
+  input: z.object({ supplierId: idInput }),
+  minRole: "manager",
+  async run(ctx, input) {
+    const [row] = await ctx.tx
+      .select({ supplier: suppliers, balance: supplierBalances.balanceMinor })
+      .from(suppliers)
+      .innerJoin(supplierBalances, eq(supplierBalances.supplierId, suppliers.id))
+      .where(eq(suppliers.id, input.supplierId));
+    if (!row) throw new AppError("not_found", "Supplier not found");
+    return {
+      id: row.supplier.id,
+      name: row.supplier.name,
+      phone: row.supplier.phone,
+      email: row.supplier.email,
+      notes: row.supplier.notes,
+      contactPerson: row.supplier.contactPerson,
+      address: row.supplier.address,
+      category: row.supplier.category,
+      paymentTerms: row.supplier.paymentTerms,
+      status: row.supplier.status,
+      archivedAt: row.supplier.archivedAt,
+      createdAt: row.supplier.createdAt,
+      balance: cash(ctx, row.balance),
+      balanceMinor: row.balance,
+    };
+  },
+});

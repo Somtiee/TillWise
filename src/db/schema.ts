@@ -49,6 +49,13 @@ export const actorEnum = pgEnum("actor_type", ["user", "agent", "system"]);
 export const accountKindEnum = pgEnum("account_kind", ["cash", "bank"]);
 export const draftStatusEnum = pgEnum("draft_status", ["open", "posted", "discarded"]);
 export const messageRoleEnum = pgEnum("message_role", ["user", "assistant"]);
+export const partyStatusEnum = pgEnum("party_status", ["active", "inactive"]);
+export const purchaseOrderStatusEnum = pgEnum("purchase_order_status", [
+  "draft", "approved", "sent", "partial", "received", "closed", "voided",
+]);
+export const reminderKindEnum = pgEnum("reminder_kind", [
+  "follow_up", "overdue_receivable", "supplier_payable", "delivery", "approval", "generic",
+]);
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -134,17 +141,32 @@ const partyColumns = () => ({
   phone: text("phone"),
   email: text("email"),
   notes: text("notes"),
+  contactPerson: text("contact_person"),
+  address: text("address"),
+  category: text("category"),
+  status: partyStatusEnum("status").notNull().default("active"),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   createdAt: createdAt(),
 });
 
-export const customers = pgTable("customers", partyColumns(), (t) => [
-  unique("customers_tenant_key").on(t.businessId, t.id),
-]);
+export const customers = pgTable(
+  "customers",
+  {
+    ...partyColumns(),
+    tags: text("tags").array().notNull().default(sql`ARRAY[]::text[]`),
+    termsDays: integer("terms_days").notNull().default(0),
+  },
+  (t) => [unique("customers_tenant_key").on(t.businessId, t.id)],
+);
 
-export const suppliers = pgTable("suppliers", partyColumns(), (t) => [
-  unique("suppliers_tenant_key").on(t.businessId, t.id),
-]);
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    ...partyColumns(),
+    paymentTerms: text("payment_terms"),
+  },
+  (t) => [unique("suppliers_tenant_key").on(t.businessId, t.id)],
+);
 
 export const productCategories = pgTable(
   "product_categories",
@@ -577,6 +599,11 @@ export const quotations = pgTable(
     quotedOn: date("quoted_on").notNull(),
     validUntil: date("valid_until"),
     notes: text("notes"),
+    deliveryFeeMinor: minor("delivery_fee_minor").notNull().default(0),
+    deliveryDays: integer("delivery_days"),
+    paymentTerms: text("payment_terms"),
+    conditions: text("conditions"),
+    createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [
@@ -592,8 +619,10 @@ export const quotationItems = pgTable(
     id: id(),
     businessId: businessId(),
     quotationId: uuid("quotation_id").notNull(),
+    position: integer("position").notNull().default(0),
     productId: uuid("product_id"),
     description: text("description").notNull(),
+    unit: text("unit").notNull().default("unit"),
     quantityMilli: milli("quantity_milli").notNull(),
     unitCostMinor: minor("unit_cost_minor").notNull(),
   },
@@ -601,6 +630,95 @@ export const quotationItems = pgTable(
     tenantFk("quotation_items_quotation_fk", [t.businessId, t.quotationId], quotations),
     tenantFk("quotation_items_product_fk", [t.businessId, t.productId], products),
     check("quotation_items_valid", sql`${t.quantityMilli} > 0 and ${t.unitCostMinor} >= 0`),
+  ],
+);
+
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: id(),
+    businessId: businessId(),
+    number: integer("number").notNull(),
+    supplierId: uuid("supplier_id").notNull(),
+    quotationId: uuid("quotation_id"),
+    status: purchaseOrderStatusEnum("status").notNull().default("draft"),
+    orderedOn: date("ordered_on").notNull(),
+    expectedOn: date("expected_on"),
+    deliveryFeeMinor: minor("delivery_fee_minor").notNull().default(0),
+    paymentTerms: text("payment_terms"),
+    note: text("note"),
+    totalMinor: minor("total_minor").notNull(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    approvedBy: uuid("approved_by").references(() => users.id),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id),
+    voidReason: text("void_reason"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("purchase_orders_tenant_key").on(t.businessId, t.id),
+    unique("purchase_orders_number_key").on(t.businessId, t.number),
+    tenantFk("purchase_orders_supplier_fk", [t.businessId, t.supplierId], suppliers),
+    tenantFk("purchase_orders_quotation_fk", [t.businessId, t.quotationId], quotations),
+    check("purchase_orders_total_positive", sql`${t.totalMinor} >= 0`),
+  ],
+);
+
+export const purchaseOrderItems = pgTable(
+  "purchase_order_items",
+  {
+    id: id(),
+    businessId: businessId(),
+    orderId: uuid("order_id").notNull(),
+    position: integer("position").notNull().default(0),
+    productId: uuid("product_id").notNull(),
+    orderedMilli: milli("ordered_milli").notNull(),
+    unitCostMinor: minor("unit_cost_minor").notNull(),
+    lineTotalMinor: minor("line_total_minor").notNull(),
+    receivedMilli: milli("received_milli").notNull().default(0),
+  },
+  (t) => [
+    index("purchase_order_items_order_idx").on(t.businessId, t.orderId),
+    tenantFk("purchase_order_items_order_fk", [t.businessId, t.orderId], purchaseOrders),
+    tenantFk("purchase_order_items_product_fk", [t.businessId, t.productId], products),
+    check(
+      "purchase_order_items_valid",
+      sql`${t.orderedMilli} > 0 and ${t.unitCostMinor} >= 0 and ${t.receivedMilli} >= 0`,
+    ),
+  ],
+);
+
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: id(),
+    businessId: businessId(),
+    kind: reminderKindEnum("kind").notNull(),
+    title: text("title").notNull(),
+    note: text("note"),
+    dueOn: date("due_on").notNull(),
+    customerId: uuid("customer_id"),
+    supplierId: uuid("supplier_id"),
+    saleId: uuid("sale_id"),
+    purchaseId: uuid("purchase_id"),
+    orderId: uuid("order_id"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneBy: uuid("done_by").references(() => users.id),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("reminders_due_idx").on(t.businessId, t.dueOn),
+    index("reminders_customer_idx").on(t.businessId, t.customerId),
+    index("reminders_supplier_idx").on(t.businessId, t.supplierId),
+    tenantFk("reminders_customer_fk", [t.businessId, t.customerId], customers),
+    tenantFk("reminders_supplier_fk", [t.businessId, t.supplierId], suppliers),
+    tenantFk("reminders_sale_fk", [t.businessId, t.saleId], sales),
+    tenantFk("reminders_purchase_fk", [t.businessId, t.purchaseId], purchases),
+    tenantFk("reminders_order_fk", [t.businessId, t.orderId], purchaseOrders),
   ],
 );
 
@@ -617,6 +735,7 @@ export const purchases = pgTable(
     note: text("note"),
     quotationId: uuid("quotation_id"),
     documentId: uuid("document_id"),
+    orderId: uuid("order_id"),
     status: purchaseStatusEnum("status").notNull().default("ordered"),
     orderedOn: date("ordered_on").notNull(),
     receivedOn: date("received_on"),
@@ -633,6 +752,7 @@ export const purchases = pgTable(
     tenantFk("purchases_supplier_fk", [t.businessId, t.supplierId], suppliers),
     tenantFk("purchases_quotation_fk", [t.businessId, t.quotationId], quotations),
     tenantFk("purchases_document_fk", [t.businessId, t.documentId], documents),
+    tenantFk("purchases_order_fk", [t.businessId, t.orderId], purchaseOrders),
   ],
 );
 
@@ -876,4 +996,29 @@ export const accountBalances = pgView("account_balances", {
   businessId: uuid("business_id").notNull(),
   accountId: uuid("account_id").notNull(),
   balanceMinor: minor("balance_minor").notNull(),
+}).existing();
+
+// ── Dashboards ───────────────────────────────────────────────────────────────
+
+export const saleAgeing = pgView("sale_ageing", {
+  businessId: uuid("business_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  saleId: uuid("sale_id").notNull(),
+  number: integer("number").notNull(),
+  occurredOn: date("occurred_on").notNull(),
+  outstandingMinor: minor("outstanding_minor").notNull(),
+  daysOld: integer("days_old").notNull(),
+  bucket: text("bucket").notNull(),
+}).existing();
+
+export const purchaseAgeing = pgView("purchase_ageing", {
+  businessId: uuid("business_id").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+  purchaseId: uuid("purchase_id").notNull(),
+  number: integer("number").notNull(),
+  receivedOn: date("received_on"),
+  orderedOn: date("ordered_on").notNull(),
+  outstandingMinor: minor("outstanding_minor").notNull(),
+  daysOld: integer("days_old").notNull(),
+  bucket: text("bucket").notNull(),
 }).existing();

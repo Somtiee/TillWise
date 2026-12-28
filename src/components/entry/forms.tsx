@@ -235,3 +235,129 @@ export function ConfirmForm({ entry, ...props }: EntryProps & { entry: Extract<E
     </EntrySheet>
   );
 }
+
+export function EditCustomerForm({ customer, ...props }: EntryProps & { customer: Extract<Entry, { kind: "edit_customer" }>["customer"] }) {
+  const { submit, busy, error } = useSubmit("update_customer", props.close);
+  const [name, setName] = useState(customer.name);
+  const [phone, setPhone] = useState(customer.phone ?? "");
+  const [email, setEmail] = useState(customer.email ?? "");
+  const [contactPerson, setContactPerson] = useState(customer.contactPerson ?? "");
+  const [address, setAddress] = useState(customer.address ?? "");
+  const [category, setCategory] = useState(customer.category ?? "");
+  const [tagsText, setTagsText] = useState((customer.tags ?? []).join(", "));
+  const [termsDays, setTermsDays] = useState(String(customer.termsDays ?? 0));
+  const [status, setStatus] = useState<"active" | "inactive">(customer.status ?? "active");
+  const [notes, setNotes] = useState(customer.notes ?? "");
+  const tags = tagsText.split(",").map((t) => t.trim()).filter(Boolean);
+  return (
+    <EntrySheet {...props} title="Edit customer" submitLabel="Save changes" busy={busy} error={error}
+      onSubmit={() => submit({
+        customerId: customer.id,
+        name: name !== customer.name ? name : undefined,
+        phone: phone !== (customer.phone ?? "") ? (phone || undefined) : undefined,
+        email: email !== (customer.email ?? "") ? email : undefined,
+        contactPerson: contactPerson !== (customer.contactPerson ?? "") ? (contactPerson || undefined) : undefined,
+        address: address !== (customer.address ?? "") ? (address || undefined) : undefined,
+        category: category !== (customer.category ?? "") ? (category || undefined) : undefined,
+        tags: tags.join(",") !== (customer.tags ?? []).join(",") ? tags : undefined,
+        termsDays: Number(termsDays) !== (customer.termsDays ?? 0) ? Number(termsDays) : undefined,
+        status: status !== (customer.status ?? "active") ? status : undefined,
+        notes: notes !== (customer.notes ?? "") ? notes : undefined,
+      })}
+    >
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} />
+        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <TextField label="Contact person" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} maxLength={120} />
+      <TextField label="Address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} placeholder="e.g. Retail" />
+        <TextField label="Payment terms (days)" type="number" min={0} max={365} value={termsDays} onChange={(e) => setTermsDays(e.target.value)} />
+      </div>
+      <TextField label="Tags (comma separated)" value={tagsText} onChange={(e) => setTagsText(e.target.value)} placeholder="loyal, wholesale" />
+      <Segmented label="Status" options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} value={status} onChange={setStatus} className="w-full" />
+      <TextField label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+    </EntrySheet>
+  );
+}
+
+export function EditSupplierForm({ supplier, ...props }: EntryProps & { supplier: Extract<Entry, { kind: "edit_supplier" }>["supplier"] }) {
+  const { submit, busy, error } = useSubmit("update_supplier", props.close);
+  const [name, setName] = useState(supplier.name);
+  const [phone, setPhone] = useState(supplier.phone ?? "");
+  const [email, setEmail] = useState(supplier.email ?? "");
+  const [contactPerson, setContactPerson] = useState(supplier.contactPerson ?? "");
+  const [address, setAddress] = useState(supplier.address ?? "");
+  const [category, setCategory] = useState(supplier.category ?? "");
+  const [paymentTerms, setTerms] = useState(supplier.paymentTerms ?? "");
+  const [status, setStatus] = useState<"active" | "inactive">(supplier.status ?? "active");
+  const [notes, setNotes] = useState(supplier.notes ?? "");
+  return (
+    <EntrySheet {...props} title="Edit supplier" submitLabel="Save changes" busy={busy} error={error}
+      onSubmit={() => submit({
+        supplierId: supplier.id,
+        name: name !== supplier.name ? name : undefined,
+        phone: phone !== (supplier.phone ?? "") ? (phone || undefined) : undefined,
+        email: email !== (supplier.email ?? "") ? email : undefined,
+        contactPerson: contactPerson !== (supplier.contactPerson ?? "") ? (contactPerson || undefined) : undefined,
+        address: address !== (supplier.address ?? "") ? (address || undefined) : undefined,
+        category: category !== (supplier.category ?? "") ? (category || undefined) : undefined,
+        paymentTerms: paymentTerms !== (supplier.paymentTerms ?? "") ? (paymentTerms || undefined) : undefined,
+        status: status !== (supplier.status ?? "active") ? status : undefined,
+        notes: notes !== (supplier.notes ?? "") ? notes : undefined,
+      })}
+    >
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={40} />
+        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </div>
+      <TextField label="Contact person" value={contactPerson} onChange={(e) => setContactPerson(e.target.value)} maxLength={120} />
+      <TextField label="Address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} />
+      <div className="grid grid-cols-2 gap-3">
+        <TextField label="Category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} placeholder="e.g. Rice mill" />
+        <TextField label="Payment terms" value={paymentTerms} onChange={(e) => setTerms(e.target.value)} maxLength={120} placeholder="Net 30" />
+      </div>
+      <Segmented label="Status" options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }]} value={status} onChange={setStatus} className="w-full" />
+      <TextField label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+    </EntrySheet>
+  );
+}
+
+export function ReminderForm({ prefill, ...props }: EntryProps & { prefill?: Extract<Entry, { kind: "reminder" }>["prefill"] }) {
+  const { session } = useUi();
+  const { submit, busy, error } = useSubmit("create_reminder", props.close);
+  const [title, setTitle] = useState(prefill?.title ?? "");
+  const [dueOn, setDueOn] = useState(session.today);
+  const [kind, setKind] = useState<"follow_up" | "overdue_receivable" | "supplier_payable" | "delivery" | "approval" | "generic">(prefill?.kind ?? (prefill?.customerId ? "follow_up" : prefill?.supplierId ? "supplier_payable" : "generic"));
+  const [note, setNote] = useState("");
+  return (
+    <EntrySheet {...props} title="Add a reminder" submitLabel="Add reminder" busy={busy} error={error}
+      onSubmit={() => submit({
+        title: title.trim(),
+        kind,
+        dueOn,
+        note: note || undefined,
+        customerId: prefill?.customerId,
+        supplierId: prefill?.supplierId,
+        saleId: prefill?.saleId,
+        purchaseId: prefill?.purchaseId,
+        orderId: prefill?.orderId,
+      })}
+    >
+      <TextField label="What to remember" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={120} autoFocus placeholder="Call Ada about last week's bag" />
+      <TextField label="Due" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} required />
+      <SelectField label="Kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+        <option value="generic">General</option>
+        <option value="follow_up">Follow-up</option>
+        <option value="overdue_receivable">Overdue customer payment</option>
+        <option value="supplier_payable">Supplier bill coming due</option>
+        <option value="delivery">Expected delivery</option>
+        <option value="approval">Waiting for approval</option>
+      </SelectField>
+      <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+    </EntrySheet>
+  );
+}

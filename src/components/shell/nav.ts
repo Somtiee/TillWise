@@ -7,6 +7,7 @@ export const NAV: readonly { href: string; label: string; icon: IconName | "mark
   { href: "/inventory", label: "Inventory", icon: "inventory" },
   { href: "/customers", label: "Customers", icon: "customers" },
   { href: "/suppliers", label: "Suppliers", icon: "suppliers", manager: true },
+  { href: "/reminders", label: "Reminders", icon: "bell" },
   { href: "/documents", label: "Documents", icon: "documents" },
   { href: "/reports", label: "Reports", icon: "reports" },
   { href: "/copilot", label: "AI Copilot", icon: "mark" },

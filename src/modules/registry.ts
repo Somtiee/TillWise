@@ -7,8 +7,11 @@ import * as expenses from "./expenses";
 import * as insights from "./insights";
 import * as inventory from "./inventory";
 import * as ledger from "./ledger";
+import * as orders from "./orders";
 import * as payments from "./payments";
 import * as purchases from "./purchases";
+import * as quotations from "./quotations";
+import * as reminders from "./reminders";
 import * as returns from "./returns";
 import * as sales from "./sales";
 import * as suppliers from "./suppliers";
@@ -72,6 +75,26 @@ export const operations: readonly Operation[] = [
   expenses.updateExpenseCategory,
   taxes.createTaxRate,
   taxes.updateTaxRate,
+  customers.updateCustomer,
+  customers.getCustomer,
+  suppliers.updateSupplier,
+  suppliers.getSupplier,
+  quotations.listQuotations,
+  quotations.getQuotation,
+  quotations.saveQuotation,
+  quotations.compareQuotations,
+  quotations.updateQuotationStatus,
+  orders.listOrders,
+  orders.getOrder,
+  orders.createOrder,
+  orders.approveOrder,
+  orders.sendOrder,
+  orders.closeOrder,
+  orders.voidOrder,
+  reminders.listReminders,
+  reminders.createReminder,
+  reminders.completeReminder,
+  reminders.deleteReminder,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

@@ -113,3 +113,71 @@ export const recordCustomerPayment = defineCommand({
     };
   },
 });
+
+export const updateCustomer = defineCommand({
+  name: "update_customer",
+  description: "Update a customer's details.",
+  input: z.object({
+    customerId: idInput,
+    name: nameInput.optional(),
+    phone: z.string().trim().max(40).optional(),
+    email: z.email().or(z.literal("")).optional(),
+    contactPerson: z.string().trim().max(120).optional(),
+    address: z.string().trim().max(300).optional(),
+    category: z.string().trim().max(60).optional(),
+    tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    termsDays: z.number().int().min(0).max(365).optional(),
+    status: z.enum(["active", "inactive"]).optional(),
+    notes: z.string().trim().max(500).optional(),
+  }),
+  minRole: "staff",
+  financial: false,
+  async prepare(ctx, input) {
+    const customer = await loadCustomer(ctx, input.customerId);
+    return { input, summary: `Update customer ${customer.name}`, sensitive: null };
+  },
+  async run(ctx, input) {
+    const { customerId, email, ...rest } = input;
+
+    const updates: Record<string, unknown> = { ...rest };
+    if (email !== undefined) updates.email = email === "" ? null : email;
+    await ctx.tx.update(customers).set(updates).where(and(eq(customers.id, customerId), isNull(customers.archivedAt)));
+    return { result: { customerId }, audit: { action: "customer.updated", entityType: "customer", entityId: customerId, details: updates } };
+  },
+});
+
+export const getCustomer = defineQuery({
+  name: "get_customer",
+  description: "A customer's full profile: contact details, balance, and their recent activity.",
+  input: z.object({ customerId: idInput, limit: limitInput.default(20) }),
+  minRole: "staff",
+  async run(ctx, input) {
+    const { balanceMinor } = customerBalances;
+    const [row] = await ctx.tx
+      .select({
+        customer: customers,
+        balance: balanceMinor,
+      })
+      .from(customers)
+      .innerJoin(customerBalances, eq(customerBalances.customerId, customers.id))
+      .where(eq(customers.id, input.customerId));
+    if (!row) throw new AppError("not_found", "Customer not found");
+    return {
+      id: row.customer.id,
+      name: row.customer.name,
+      phone: row.customer.phone,
+      email: row.customer.email,
+      notes: row.customer.notes,
+      contactPerson: row.customer.contactPerson,
+      address: row.customer.address,
+      category: row.customer.category,
+      tags: row.customer.tags,
+      termsDays: row.customer.termsDays,
+      status: row.customer.status,
+      archivedAt: row.customer.archivedAt,
+      createdAt: row.customer.createdAt,
+      balance: cash(ctx, row.balance),
+      balanceMinor: row.balance,
+    };
+  },
+});

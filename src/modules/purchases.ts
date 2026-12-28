@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { payments, purchaseItems, purchases } from "@/db/schema";
+import { payments, purchaseItems, purchaseOrderItems, purchaseOrders, purchases } from "@/db/schema";
 import { dateInput, resolveDate, today, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { amountInput, formatAmount, formatQuantity, lineTotal, parseAmount, parseQuantity, quantityInput, safeInteger } from "@/core/money";
@@ -13,6 +13,7 @@ import { loadSupplier } from "./suppliers";
 
 const receiveInput = z.object({
   supplierId: idInput.optional().describe("Required when it is not fully paid now"),
+  orderId: idInput.optional().describe("The purchase order this delivery fulfils"),
   items: z
     .array(z.object({ productId: idInput, quantity: quantityInput, unitCost: amountInput.optional().describe("Cost of one unit. Defaults to the product's current cost") }))
     .min(1)
@@ -86,6 +87,7 @@ export const receiveStock = defineCommand({
         businessId,
         number: await nextNumber(ctx, "purchase"),
         supplierId: input.supplierId,
+        orderId: input.orderId ?? null,
         reference: input.reference || null,
         note: input.note || null,
         status: "received",
@@ -106,6 +108,7 @@ export const receiveStock = defineCommand({
       const account = await resolveAccount(ctx, input.payment!.method, input.payment!.accountId);
       await insertPayment(ctx, { direction: "out", supplierId: input.supplierId, purchaseId, accountId: account.id, amountMinor: paidMinor, method: input.payment!.method, occurredOn });
     }
+    if (input.orderId) await applyOrderReceipt(ctx, input.orderId, lines.map((line) => ({ productId: line.product.id, quantityMilli: line.quantityMilli })));
     if (party) await settle(ctx, party);
     return {
       result: { purchaseId, number, total: cash(ctx, totalMinor), paid: cash(ctx, paidMinor) },
@@ -156,3 +159,38 @@ export const voidPurchase = defineCommand({
     };
   },
 });
+
+/** When a delivery arrives against a PO, increment each item's received tally. */
+async function applyOrderReceipt(
+  ctx: TxCtx,
+  orderId: string,
+  received: { productId: string; quantityMilli: number }[],
+) {
+  const items = await ctx.tx
+    .select()
+    .from(purchaseOrderItems)
+    .where(eq(purchaseOrderItems.orderId, orderId))
+    .for("update");
+  if (!items.length) throw new AppError("not_found", "Purchase order not found");
+  const seen = new Set<string>();
+  for (const line of received) {
+    const item = items.find((row) => row.productId === line.productId && !seen.has(row.id));
+    if (!item) continue;
+    seen.add(item.id);
+    const nextReceived = Math.min(item.orderedMilli, item.receivedMilli + line.quantityMilli);
+    await ctx.tx
+      .update(purchaseOrderItems)
+      .set({ receivedMilli: nextReceived })
+      .where(eq(purchaseOrderItems.id, item.id));
+  }
+  const refreshed = await ctx.tx
+    .select()
+    .from(purchaseOrderItems)
+    .where(eq(purchaseOrderItems.orderId, orderId));
+  const allIn = refreshed.every((row) => row.receivedMilli >= row.orderedMilli);
+  const any = refreshed.some((row) => row.receivedMilli > 0);
+  await ctx.tx
+    .update(purchaseOrders)
+    .set({ status: allIn ? "received" : any ? "partial" : sql`status` })
+    .where(eq(purchaseOrders.id, orderId));
+}
