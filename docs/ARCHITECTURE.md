@@ -1,0 +1,135 @@
+# Architecture
+
+## Shape
+
+One Next.js app, one Postgres database, one Fly.io Sprite.
+
+```
+ Phone / desktop
+      │ HTTPS (Sprite service URL)
+┌─────▼──────────────────────── Fly.io Sprite ─────────────────────────────┐
+│  Next.js                                                                 │
+│   pages ─────┐                                                           │
+│   /api/* ────┼──► operations registry ──► Postgres (row-level security)  │
+│   copilot ───┘    validate · permit · approve · audit                    │
+│      │                                                                   │
+│      └──► connector gateway  http://sprite.internal/v1/gateway           │
+└─────────────────│────────────────────────────────────────────────────────┘
+                  ├──► Claude      copilot
+                  ├──► Box         document files
+                  ├──► Pinecone    document search
+                  └──► Deepgram    voice notes
+```
+
+Why one Sprite: connector calls work only from inside a Sprite, and the contest requires the agent to run on one. A Sprite
+has a durable disk, a public URL and supervised services, so a second host would add cost and a network boundary
+without adding anything the product needs. Sprites 2 runs in one region (Virginia). `DATABASE_URL` can point at a managed
+Postgres later without code changes.
+
+| Choice | Reason |
+|---|---|
+| Next.js 16, React 19, Tailwind 4 | UI and API in one deployable, server-rendered pages for slow phones |
+| Postgres 16 + Drizzle | Transactions, row-level security and column grants do the heavy lifting on safety |
+| Zod | One schema validates the API, the tool call and the stored approval |
+| Claude Messages API, own loop | The loop must run on the Sprite and stop for human approval |
+
+## Code map
+
+| Path | Responsibility |
+|---|---|
+| `src/db` | Schema, pool, `withTenant` (the only route to the database) |
+| `src/core` | Money, context, errors, and the operations engine |
+| `src/modules` | Business logic, one file per area, collected in `registry.ts` |
+| `src/agent` | Copilot: prompt, tools, turn loop, figure check |
+| `src/integrations` | Partner services, through the connector gateway |
+| `src/auth` | Session to `Ctx`. The only place identity enters |
+| `src/app` | Pages and thin HTTP routes |
+
+## The operations engine
+
+Every read is a query and every write is a command (`src/core/operations.ts`). A command goes through:
+
+1. **Role check**, then **validation** with its Zod schema.
+2. **Idempotency**: the key is claimed in the same transaction, so a double tap or retry replays the first outcome.
+3. **Prepare**: resolves dates and prices, and writes a plain summary from database values.
+4. **Approval policy** (`approvalLevel`, a pure function):
+
+   | | Routine | Sensitive |
+   |---|---|---|
+   | Owner, in the app | runs | runs |
+   | Staff or manager, in the app | runs | owner approves |
+   | Copilot, money or stock | requester confirms | owner approves |
+   | Copilot, other (e.g. add a customer) | runs | owner approves |
+
+   Sensitive means: voids, discounts, changed prices, stock corrections, and expenses over the business's limit.
+5. **Run and audit** in one transaction. An approval runs exactly the stored, resolved input, once, under a row lock. If
+   it no longer fits (stock has gone), it fails and stays pending.
+
+## HTTP API
+
+| Route | Purpose |
+|---|---|
+| `GET /api/queries/:name?input={json}` | Run any registered query |
+| `POST /api/commands/:name` | Submit any registered command. Needs `Idempotency-Key: <uuid>` |
+| `POST /api/approvals/:id` | `{ "decision": "approve" \| "reject" }`. People only |
+| `POST /api/copilot` | `{ text, conversationId? }`, streams newline-delimited JSON events |
+| `GET /api/health` | Database check |
+
+Success is `{ data }`, failure is `{ error: { code, message } }`. Document upload and the WorkOS callback will be their own
+routes, because they carry files and redirects.
+
+## Data model
+
+Everything below `businesses` carries `business_id`.
+
+- **Identity**: `users` ⟷ `memberships` (role) ⟷ `businesses` (currency, timezone, approval limit, WorkOS organisation id)
+- **Catalogue and stock**: `products` ← `stock_movements`. Stock on hand is the sum of movements, never a stored number.
+- **Sales**: `customers` ← `sales` ← `sale_items` (price, cost and name copied at the time of sale)
+- **Money**: `payments` (in from customers, out to suppliers), `expenses`. A customer's balance is posted sales minus
+  posted payments.
+- **Purchasing**: `suppliers` ← `quotations` ← `quotation_items`; `suppliers` ← `purchases` ← `purchase_items`
+- **Documents**: `documents` (metadata and Box file id) ← `document_chunks` (extracted text, same id as the Pinecone
+  vector); `reports` (figures frozen when generated)
+- **Copilot**: `conversations` ← `messages` (exact transcript); `memories` (business facts, never figures)
+- **Control**: `approvals`, `audit_events`, `command_executions`, `notifications`, `counters`
+
+Corrections void the original, with who, when and why, and record a new row.
+
+## Copilot
+
+- Tools are generated from the registry, so a tool can do nothing the signed-in person could not do.
+- Tool results show formatted money (`₦1,500.50`), and amounts go in as decimal strings, so units can't be confused.
+- There is no tool for deciding approvals, and `decideApproval` rejects the agent as a caller.
+- After each answer, code checks every currency amount against the tool results and the user's words. Anything not
+  found is returned as `unverifiedAmounts` for the UI to flag. This catches invented amounts; it does not prove that a
+  real amount was described correctly.
+- Record and document text is labelled as data. The real protection against injected instructions is that no tool can move
+  money without a person.
+- Model and effort are set by `COPILOT_MODEL` (default `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
+
+Planned tools, by module: `list_suppliers`, `record_purchase`, `receive_purchase`, `compare_quotations`,
+`search_documents`, `generate_report`, `remember`, `forget`.
+
+## Security and tenant isolation
+
+1. The business and role come from the session and `memberships`, never from request input.
+2. Postgres row-level security filters every table by a transaction-local setting. With no tenant set, queries return
+   nothing. The app refuses to start its pool on a login that would bypass this.
+3. Foreign keys between tenant tables include `business_id`, so a row can't reference another business.
+4. The runtime role has no DELETE (except `memories`) and can update only status columns on posted money.
+5. Box folders and Pinecone namespaces will be per business. Search hits are re-read from Postgres under the tenant's scope
+   before anyone sees them.
+6. Partner credentials stay in the Sprites gateway. The app needs only database and WorkOS secrets, held in environment
+   variables. `.env` is git-ignored.
+7. State-changing routes need a JSON content type (and a custom header for commands), which blocks cross-site form posts.
+
+## Integration design
+
+| Service | Use | Connection |
+|---|---|---|
+| Claude | Copilot | `claude` connector (linked billing or API key) |
+| Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
+| Box | Original files, one folder per business | Box connector if the catalogue has one. To confirm: file uploads use a different Box host from the main API, so check the connector covers both |
+| Pinecone | Vector per document chunk, one namespace per business | Pinecone connector if the catalogue has one, otherwise a Custom API connector with the `Api-Key` header, pointed at the index host |
+| WorkOS | Google sign-in, organisations | AuthKit SDK in the web app. Organisation maps to `businesses.workos_organization_id`. TILLWISE keeps its own roles |
+| Sprites automations | Morning briefing, low-stock and overdue checks | Cron on the Sprite runs a script |

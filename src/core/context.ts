@@ -1,0 +1,44 @@
+import { z } from "zod";
+import type { Tx } from "@/db/client";
+import { AppError } from "./errors";
+
+export const ROLES = ["staff", "manager", "owner"] as const;
+export type Role = (typeof ROLES)[number];
+
+export const hasRole = (role: Role, minimum: Role) => ROLES.indexOf(role) >= ROLES.indexOf(minimum);
+
+export interface Business {
+  id: string;
+  name: string;
+  currency: string;
+  timezone: string;
+  expenseApprovalMinor: number;
+}
+
+/** Who is acting, for which business. Built from the session only, never from request input. */
+export interface Ctx {
+  business: Business;
+  userId: string;
+  role: Role;
+  /** "agent" means the copilot is acting on this user's behalf. */
+  via: "user" | "agent";
+  conversationId?: string;
+}
+
+/** Context inside an open tenant transaction. */
+export interface TxCtx extends Ctx {
+  tx: Tx;
+}
+
+/** Today's calendar date (YYYY-MM-DD) where the business trades. */
+export function today(timezone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
+}
+
+export const dateInput = z.iso.date().describe("Calendar date, YYYY-MM-DD");
+
+export function resolveDate(ctx: Ctx, value: string | undefined): string {
+  const current = today(ctx.business.timezone);
+  if (value && value > current) throw new AppError("invalid", `${value} is in the future`);
+  return value ?? current;
+}
