@@ -38,5 +38,6 @@ slips, the logo, the public page and the onboarding receipt). Everything else st
   stops when it is off screen.
 - **Public page claims:** a section about something that is not built carries a "Coming next" chip. Remove it when the real
   thing works, not before. No testimonials, customer counts or partner logos that are not real.
+- **Paper in the dark:** reports and papers carry `scheme-light`, which redeclares every token in its light step. Any colour token works inside it.
 - **Sample data:** lives in `src/sample`, is shown only inside `<SampleFrame>`, and is deleted when its module arrives. The public page
   uses `src/sample/landing.ts` with `<SampleFrame showcase>`; `tests/landing-sample.test.ts` checks that its figures add up.

@@ -20,9 +20,9 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
 | Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. The owner journey passed on the live site on 2026-12-28, in the demo shop |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
-| Document vault: upload, checks, reading, review, links, search, ZIP | Working on real files, covered by tests. Files are on the server's disk. Pictures and scans are stored, not read. See [DOCUMENTS.md](DOCUMENTS.md) |
-| Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests |
-| Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database |
+| Document vault: upload, checks, reading, review, links, search, ZIP | Working on real files, covered by tests. The upload, review, link and bill journey passed on the live site on 2026-12-28, in the demo shop. Files are on the server's disk. Pictures and scans are stored, not read. See [DOCUMENTS.md](DOCUMENTS.md) |
+| Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests. A product import passed on the live site on 2026-12-28; the other kinds were tested locally |
+| Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database. Monthly report, invoice, statement, order and ZIP made on the live site on 2026-12-28 |
 | Public page | Live. Illustrations are labelled sample data |
 | Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. No connector attached yet. Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |

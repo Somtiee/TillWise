@@ -6,9 +6,10 @@
  * The palette is a carbon-copy receipt book: carbon-blue ink on cool white, with the pink duplicate slip
  * for money going out and for anything still waiting on a person. Every token has a light and dark step.
  */
-:root {
-  color-scheme: light dark;
+:root { color-scheme: light dark; }
 
+/* Repeated on .scheme-light because a variable is worked out where it is declared: a sheet of paper in a dark page needs its own. */
+:root, .scheme-light {
   --page: light-dark(#f1f3f9, #0d0f1d);
   --surface: light-dark(#ffffff, #161929);
   --raised: light-dark(#ffffff, #1d2136);
