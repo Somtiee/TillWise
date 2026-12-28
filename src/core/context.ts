@@ -10,8 +10,15 @@ export const hasRole = (role: Role, minimum: Role) => ROLES.indexOf(role) >= ROL
 export interface Business {
   id: string;
   name: string;
+  /** Industry slug from `src/core/business-categories.ts`. */
+  category: string;
+  /** ISO 3166-1 alpha-2. */
+  country: string;
   currency: string;
   timezone: string;
+  address: string | null;
+  logoUrl: string | null;
+  preferences: Record<string, unknown>;
   expenseApprovalMinor: number;
 }
 

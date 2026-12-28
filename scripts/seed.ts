@@ -16,6 +16,8 @@ if ((await businessesOf(userId)).length > 0) {
 
 const business = await createBusiness(userId, {
   name: "Kora Provisions (demo)",
+  category: "retail",
+  country: "NG",
   currency: "NGN",
   timezone: "Africa/Lagos",
   expenseApprovalMinor: 20_000_00,
@@ -85,6 +87,12 @@ await run("record_expense", { category: "transport", description: "Dispatch ride
 await run("record_sale", { customerId: adaeze, items: [{ productId: beans, quantity: "10" }], payment: { method: "transfer" } }, copilot);
 
 // A second business with no records, for the switcher and the first-day screens.
-await createBusiness(userId, { name: "Kora Kitchen (demo)", currency: "GHS", timezone: "Africa/Accra" });
+await createBusiness(userId, {
+  name: "Kora Kitchen (demo)",
+  category: "restaurant",
+  country: "GH",
+  currency: "GHS",
+  timezone: "Africa/Accra",
+});
 console.log(`Seeded ${business.name}.`);
 process.exit(0);

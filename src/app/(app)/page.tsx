@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import type { LowStock } from "@/components/shell/notifications";
 import { Page } from "@/components/shell/page";
 import { TillTape } from "@/components/till-tape";
+import { GettingStarted } from "@/components/getting-started";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Figure } from "@/components/ui/figure";
 import { Empty } from "@/components/ui/states";
@@ -50,7 +51,7 @@ export default async function OverviewPage() {
   const month = monthOf(undefined, now);
   const totals = (period: { from: string; to: string }) => runQuery(ctx, businessSummary, { from: period.from, to: period.to }) as Promise<Summary>;
 
-  const [summary, before, days, pending, lowStock, recent, owing] = await Promise.all([
+  const [summary, before, days, pending, lowStock, recent, owing, products] = await Promise.all([
     isManager ? totals(month) : null,
     isManager ? totals(sameDaysBefore(month)) : null,
     isManager ? (runQuery(ctx, dailyTotals, { from: daysBefore(now, 89), to: now }) as Promise<(Day & { revenue: Money })[]>) : null,
@@ -58,7 +59,9 @@ export default async function OverviewPage() {
     runQuery(ctx, listProducts, { lowStockOnly: true, limit: 5 }) as Promise<LowStock[]>,
     runQuery(ctx, listSales, { from: daysBefore(now, 60), to: now, limit: 6 }) as Promise<Sale[]>,
     runQuery(ctx, listCustomers, { owingOnly: true, limit: 4 }) as Promise<{ id: string; name: string; balance: Money }[]>,
+    runQuery(ctx, listProducts, { limit: 1 }) as Promise<unknown[]>,
   ]);
+  const checklist = { hasProduct: products.length > 0, hasSale: recent.length > 0, hasDocument: false };
   const lastDays = days?.slice(-14) ?? [];
 
   return (
@@ -70,6 +73,8 @@ export default async function OverviewPage() {
           <OpenEntry entry={{ kind: "expense" }}>Add expense</OpenEntry>
         </span>
       </PageHeader>
+
+      <GettingStarted status={checklist} />
 
       {summary && before && days && (
         <div className="grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-12">

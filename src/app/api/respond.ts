@@ -3,11 +3,13 @@ import { AppError, type ErrorCode } from "@/core/errors";
 
 const STATUS: Record<ErrorCode, number> = {
   unauthenticated: 401,
+  onboarding_required: 409,
   forbidden: 403,
   not_found: 404,
   invalid: 422,
   conflict: 409,
   unavailable: 503,
+  server_error: 500,
 };
 
 /** Expected errors keep their message; anything else is logged and hidden. */

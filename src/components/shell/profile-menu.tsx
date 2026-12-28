@@ -32,6 +32,22 @@ export function ProfileMenu({ profile }: { profile: Profile }) {
       <MenuLine />
       <MenuItem asChild><Link href="/approvals"><Icon name="approvals" />Approvals</Link></MenuItem>
       <MenuItem asChild><Link href="/settings"><Icon name="settings" />Settings</Link></MenuItem>
+      <MenuLine />
+      <SignOutItem />
     </Menu>
+  );
+}
+
+function SignOutItem() {
+  return (
+    <form action="/api/auth/signout" method="post" className="px-1 pb-1">
+      <button
+        type="submit"
+        className="flex h-9 w-full items-center gap-2 rounded-control px-2.5 text-left text-sm hover:bg-sunken"
+      >
+        <Icon name="logout" />
+        Sign out
+      </button>
+    </form>
   );
 }

@@ -1,0 +1,70 @@
+/**
+ * The identity provider: either WorkOS AuthKit in production, or a development stub.
+ *
+ * The stub signs every request in as DEV_USER_EMAIL and never runs in production — `inDevMode`
+ * fails the build if the two line up, so a forgotten `AUTH_MODE=dev` cannot slip into a deployed
+ * image. Routes and server components ask `getIdentity()`; what they get back is identical in
+ * shape and in privacy (http-only session cookie, server-only validation).
+ *
+ * WorkOS stays untouched during tests: the stub is picked by the environment, not imported by
+ * name from the places that use it, so Jest/Vitest need no mocks.
+ */
+// Server-only by convention: only session.ts and server routes import this. Client code does not,
+// and the dynamic imports of @workos-inc/authkit-nextjs below keep the WorkOS surface out of any
+// bundle that does not reach a WorkOS code path.
+import { AppError } from "@/core/errors";
+
+export interface Identity {
+  workosUserId: string;
+  email: string;
+  name?: string;
+}
+
+/** Development stub: active only when NODE_ENV !== "production" AND AUTH_MODE === "dev". */
+export function inDevMode(): boolean {
+  const mode = process.env.AUTH_MODE?.toLowerCase();
+  const prod = process.env.NODE_ENV === "production";
+  if (mode === "dev" && prod) {
+    throw new AppError(
+      "server_error",
+      "AUTH_MODE=dev is a local-only switch. Remove it before running in production.",
+    );
+  }
+  return mode === "dev" && !prod;
+}
+
+export function workosConfigured(): boolean {
+  return Boolean(process.env.WORKOS_CLIENT_ID && process.env.WORKOS_API_KEY && process.env.WORKOS_COOKIE_PASSWORD);
+}
+
+/** Current identity, or null when nobody is signed in. Never throws for a missing session. */
+export async function getIdentity(): Promise<Identity | null> {
+  if (inDevMode()) {
+    const email = process.env.DEV_USER_EMAIL;
+    if (!email) return null;
+    return { workosUserId: `dev:${email}`, email, name: "Demo Owner" };
+  }
+  if (!workosConfigured()) return null;
+  const { withAuth } = await import("@workos-inc/authkit-nextjs");
+  const session = await withAuth();
+  if (!session.user) return null;
+  const user = session.user;
+  const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined;
+  return { workosUserId: user.id, email: user.email, name };
+}
+
+/** URL to send the browser to for sign-in. Returns null when nothing is configured. */
+export async function signInUrl(returnTo?: string): Promise<string | null> {
+  if (inDevMode()) return returnTo ?? "/";
+  if (!workosConfigured()) return null;
+  const { getSignInUrl } = await import("@workos-inc/authkit-nextjs");
+  return getSignInUrl({ returnTo });
+}
+
+/** Clears the session cookie and returns the URL the browser should land on. */
+export async function signOut(returnTo = "/welcome"): Promise<string> {
+  if (inDevMode() || !workosConfigured()) return returnTo;
+  const { signOut: workosSignOut } = await import("@workos-inc/authkit-nextjs");
+  await workosSignOut({ returnTo });
+  return returnTo;
+}

@@ -21,6 +21,8 @@ export async function newBusiness(name = "Test Shop"): Promise<Ctx> {
   const userId = await newUser();
   const business = await createBusiness(userId, {
     name,
+    category: "retail",
+    country: "NG",
     currency: "NGN",
     timezone: "Africa/Lagos",
     expenseApprovalMinor: 10_000_00,

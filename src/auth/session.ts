@@ -2,8 +2,12 @@
  * The only place identity enters the application. Everything downstream receives a Ctx built here
  * from the session and the memberships table, never from request parameters.
  *
- * WorkOS AuthKit is the production provider and is not connected yet: until it is, production
- * requests are refused. DEV_USER_EMAIL signs in a local user in development only.
+ * `getCtx()` picks the user's current business (the cookie's choice, verified against their own
+ * memberships, else the first one they belong to). The business id is never trusted from the
+ * client: it is matched against a `memberships` row on every request.
+ *
+ * `requireIdentity()` is for routes and pages that are not the sign-in screen itself. Pages that
+ * might not have a membership yet (sign-in, onboarding, errors) use `getIdentity()` directly.
  */
 import { sql } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -12,8 +16,11 @@ import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { withTenant } from "@/db/tenant";
 import { businessesOf, profileOf } from "@/modules/business";
+import { getIdentity, type Identity } from "./provider";
 
-export async function upsertUser(identity: { workosUserId: string; email: string; name?: string }): Promise<string> {
+export { getIdentity } from "./provider";
+
+export async function upsertUser(identity: Identity): Promise<string> {
   return withTenant({ businessId: null, userId: null }, async (tx) => {
     const { rows } = await tx.execute<{ id: string }>(
       sql`select app_upsert_user(${identity.workosUserId}, ${identity.email}, ${identity.name ?? null}) as id`,
@@ -22,17 +29,19 @@ export async function upsertUser(identity: { workosUserId: string; email: string
   });
 }
 
-async function currentUserId(): Promise<string> {
-  const email = process.env.DEV_USER_EMAIL;
-  if (process.env.NODE_ENV === "production" || !email) throw new AppError("unauthenticated", "Sign-in is not set up yet");
-  return upsertUser({ workosUserId: `dev:${email}`, email });
-}
+/** Identity + user row. Throws unauthenticated rather than returning null. */
+export const requireIdentity = cache(async (): Promise<Identity & { userId: string }> => {
+  const identity = await getIdentity();
+  if (!identity) throw new AppError("unauthenticated", "Please sign in to continue");
+  const userId = await upsertUser(identity);
+  return { ...identity, userId };
+});
 
 /** Remembers which business a person last worked in. It only picks among their own memberships. */
 export const BUSINESS_COOKIE = "tw_business";
 
 const getMemberships = cache(async () => {
-  const userId = await currentUserId();
+  const { userId } = await requireIdentity();
   return { userId, memberships: await businessesOf(userId) };
 });
 
@@ -40,7 +49,7 @@ export const getCtx = cache(async (): Promise<Ctx> => {
   const { userId, memberships } = await getMemberships();
   const chosen = (await cookies()).get(BUSINESS_COOKIE)?.value;
   const membership = memberships.find(({ business }) => business.id === chosen) ?? memberships[0];
-  if (!membership) throw new AppError("forbidden", "You are not a member of any business yet");
+  if (!membership) throw new AppError("onboarding_required", "Set up your business to continue");
   return { ...membership, userId, via: "user" };
 });
 

@@ -42,7 +42,7 @@ Postgres later without code changes.
 | `src/modules` | Business logic, one file per area, collected in `registry.ts` |
 | `src/agent` | Copilot: prompt, tools, turn loop, figure check |
 | `src/integrations` | Partner services, through the connector gateway |
-| `src/auth` | Session to `Ctx`. The only place identity enters |
+| `src/auth` | WorkOS AuthKit adapter and session → `Ctx`. The only place identity enters. See [AUTH.md](AUTH.md) |
 | `src/app` | Pages and thin HTTP routes |
 | `src/components`, `src/client` | Interface and its calls to the HTTP API. See [DESIGN.md](DESIGN.md) |
 | `src/sample` | Presentation data for modules that do not exist yet. Never a business record |

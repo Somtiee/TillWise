@@ -7,21 +7,47 @@ import type { Business, Role } from "@/core/context";
 const businessFields = {
   id: businesses.id,
   name: businesses.name,
+  category: businesses.category,
+  country: businesses.country,
   currency: businesses.currency,
   timezone: businesses.timezone,
+  address: businesses.address,
+  logoUrl: businesses.logoUrl,
+  preferences: businesses.preferences,
   expenseApprovalMinor: businesses.expenseApprovalMinor,
 };
 
-export async function createBusiness(
-  userId: string,
-  input: Pick<Business, "name" | "currency" | "timezone"> &
-    Partial<Pick<Business, "expenseApprovalMinor">> & { workosOrganizationId?: string },
-): Promise<Business> {
+export interface NewBusinessInput {
+  name: string;
+  category: string;
+  country: string;
+  currency: string;
+  timezone: string;
+  address?: string | null;
+  logoUrl?: string | null;
+  preferences?: Record<string, unknown>;
+  expenseApprovalMinor?: number;
+  workosOrganizationId?: string;
+}
+
+export async function createBusiness(userId: string, input: NewBusinessInput): Promise<Business> {
   const id = randomUUID();
   return withTenant({ businessId: id, userId }, async (tx) => {
     const [business] = await tx
       .insert(businesses)
-      .values({ id, ...input })
+      .values({
+        id,
+        name: input.name,
+        category: input.category,
+        country: input.country,
+        currency: input.currency,
+        timezone: input.timezone,
+        address: input.address ?? null,
+        logoUrl: input.logoUrl ?? null,
+        preferences: input.preferences ?? {},
+        expenseApprovalMinor: input.expenseApprovalMinor ?? 0,
+        workosOrganizationId: input.workosOrganizationId,
+      })
       .returning(businessFields);
     await tx.insert(memberships).values({ businessId: id, userId, role: "owner" });
     await tx.insert(auditEvents).values({
@@ -31,7 +57,7 @@ export async function createBusiness(
       action: "business.created",
       entityType: "business",
       entityId: id,
-      details: { name: input.name },
+      details: { name: input.name, category: input.category, country: input.country, currency: input.currency },
     });
     return business!;
   });

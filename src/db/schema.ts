@@ -79,8 +79,16 @@ export const businesses = pgTable("businesses", {
   id: id(),
   workosOrganizationId: text("workos_organization_id").unique(),
   name: text("name").notNull(),
+  /** One of the categories in src/core/business-categories.ts. Free text here so new ones can land without a migration. */
+  category: text("category").notNull().default("other"),
+  /** Two-letter ISO country code. Decides date formats and tax categories later. */
+  country: text("country").notNull().default("NG"),
   currency: text("currency").notNull(),
   timezone: text("timezone").notNull(),
+  address: text("address"),
+  logoUrl: text("logo_url"),
+  /** Owner-set preferences (phone layout, voice, approvals copy). JSON so new keys don't need migrations. */
+  preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   /** Expenses above this need the owner's approval when recorded by anyone else. */
   expenseApprovalMinor: minor("expense_approval_minor").notNull().default(0),
   createdAt: createdAt(),

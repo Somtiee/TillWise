@@ -20,7 +20,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Interface: shell, overview, sales, expenses, stock, customers | Working on real records, checked from 360px to 1920px |
 | Suppliers, Documents and Reports pages | Labelled sample data only. No module behind them yet |
 | Fly.io Sprite deployment | Not started |
-| WorkOS sign-in | Not started. Production refuses all sign-ins until it exists |
+| WorkOS sign-in | Code done. Signs in with Google via AuthKit; tested with the dev stub. Dashboard config still needed |
 | Box, Pinecone, Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)
@@ -34,7 +34,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 
 | Step | Outcome | Prize |
 |---|---|---|
-| 02 WorkOS and deployment | Google sign-in, create a business, invite the team, public URL | WorkOS |
+| 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
 | 03 Copilot | Screen built and tested against a stand-in. Left: a real conversation on the Sprite, saved chats, business memory | Main prize |
 | 04 Document vault | Upload to Box, extract text, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
