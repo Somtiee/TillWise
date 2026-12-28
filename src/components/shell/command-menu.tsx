@@ -8,7 +8,7 @@ import { query } from "@/client/api";
 import { useCopilot } from "@/components/copilot/provider";
 import { Icon, type IconName } from "@/components/icons";
 import { Mark } from "@/components/brand";
-import { NAV } from "./nav";
+import { navFor } from "./nav";
 import { NavIcon } from "./sidebar";
 import { type Entry, useUi } from "./ui-state";
 
@@ -21,6 +21,8 @@ const NOTHING: Found = { products: [], customers: [] };
 const ACTIONS: { entry: Entry; label: string; icon: IconName; manager?: boolean }[] = [
   { entry: { kind: "sale" }, label: "Record a sale", icon: "transactions" },
   { entry: { kind: "expense" }, label: "Add an expense", icon: "out" },
+  { entry: { kind: "receive" }, label: "Receive stock", icon: "truck", manager: true },
+  { entry: { kind: "transfer" }, label: "Move money between accounts", icon: "switch", manager: true },
   { entry: { kind: "customer" }, label: "Add a customer", icon: "customers" },
   { entry: { kind: "product" }, label: "Add a product", icon: "inventory", manager: true },
 ];
@@ -129,7 +131,7 @@ export function CommandMenu() {
               {found.products.length > 0 && (
                 <Command.Group heading="Products" className={group}>
                   {found.products.map((item) => (
-                    <Item key={item.id} value={`${item.name} product ${item.id}`} onSelect={() => go(`/inventory?q=${encodeURIComponent(item.name)}`)}>
+                    <Item key={item.id} value={`${item.name} product ${item.id}`} onSelect={() => go(`/inventory/${item.id}`)}>
                       <Icon name="inventory" />
                       <span className="min-w-0 flex-1 truncate">{item.name}</span>
                       <span className="text-sm text-muted">{item.onHand} {item.unit}</span>
@@ -157,7 +159,7 @@ export function CommandMenu() {
                 ))}
               </Command.Group>
               <Command.Group heading="Go to" className={group}>
-                {[...NAV, { href: "/approvals", label: "Approvals", icon: "approvals" as const }].map((item) => (
+                {[...navFor(session.isManager), { href: "/approvals", label: "Approvals", icon: "approvals" as const }].map((item) => (
                   <Item key={item.href} value={item.label} onSelect={() => go(item.href)}>
                     <NavIcon name={item.icon} />
                     {item.label}

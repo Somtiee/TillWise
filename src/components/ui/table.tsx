@@ -4,6 +4,8 @@ export interface Column<Row> {
   header: string;
   cell: (row: Row) => ReactNode;
   align?: "right";
+  /** Takes the room the other columns leave, and shortens its own text to fit. */
+  grow?: boolean;
 }
 
 /**
@@ -34,7 +36,7 @@ export function DataTable<Row extends { id: string }>({ label, rows, columns, mo
           {rows.map((row, index) => (
             <tr key={row.id} style={order(index)} className="rise border-b border-line transition-colors last:border-0 hover:bg-page">
               {columns.map((column) => (
-                <td key={column.header} className={`px-3 py-3 first:pl-5 last:pr-5 ${column.align === "right" ? "text-right tabular-nums" : ""}`}>{column.cell(row)}</td>
+                <td key={column.header} className={`px-3 py-3 first:pl-5 last:pr-5 ${column.align === "right" ? "text-right tabular-nums" : ""} ${column.grow ? "w-full max-w-0" : ""}`}>{column.cell(row)}</td>
               ))}
             </tr>
           ))}

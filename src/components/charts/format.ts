@@ -22,3 +22,6 @@ export function roundUp(value: number): number {
 
 export const dayLabel = (date: string, long = false) =>
   new Intl.DateTimeFormat("en", { day: "numeric", month: "short", ...(long && { weekday: "short" }), timeZone: "UTC" }).format(new Date(date));
+
+/** With the year, for records and receipts that are read long after the day. */
+export const fullDate = (date: string) => new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(date));

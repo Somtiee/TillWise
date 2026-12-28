@@ -9,11 +9,14 @@
  * - Financial rows are immutable once posted: corrections void the row and record a new one.
  *   Column-level grants in the security migration enforce this for the runtime role.
  */
+import type { TaxLine } from "@/core/sale-math";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   bigint,
+  boolean,
   check,
+  customType,
   date,
   foreignKey,
   index,
@@ -21,6 +24,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  pgView,
   primaryKey,
   text,
   timestamp,
@@ -31,7 +35,9 @@ import {
 
 export const roleEnum = pgEnum("member_role", ["owner", "manager", "staff"]);
 export const postingStatusEnum = pgEnum("posting_status", ["posted", "voided"]);
-export const movementKindEnum = pgEnum("movement_kind", ["opening", "purchase", "sale", "sale_void", "adjustment"]);
+export const movementKindEnum = pgEnum("movement_kind", [
+  "opening", "purchase", "sale", "sale_void", "adjustment", "return", "return_void", "purchase_void", "damage", "correction",
+]);
 export const paymentDirectionEnum = pgEnum("payment_direction", ["in", "out"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["cash", "transfer", "card", "other"]);
 export const purchaseStatusEnum = pgEnum("purchase_status", ["ordered", "received", "voided"]);
@@ -40,8 +46,11 @@ export const documentStatusEnum = pgEnum("document_status", ["uploading", "store
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "executed", "rejected"]);
 export const approvalLevelEnum = pgEnum("approval_level", ["confirm", "owner"]);
 export const actorEnum = pgEnum("actor_type", ["user", "agent", "system"]);
+export const accountKindEnum = pgEnum("account_kind", ["cash", "bank"]);
+export const draftStatusEnum = pgEnum("draft_status", ["open", "posted", "discarded"]);
 export const messageRoleEnum = pgEnum("message_role", ["user", "assistant"]);
 
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const minor = (name: string) => bigint(name, { mode: "number" });
@@ -91,6 +100,8 @@ export const businesses = pgTable("businesses", {
   preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   /** Expenses above this need the owner's approval when recorded by anyone else. */
   expenseApprovalMinor: minor("expense_approval_minor").notNull().default(0),
+  /** A workspace filled with invented records to look around in. Labelled everywhere it appears. */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
 });
 
@@ -135,6 +146,20 @@ export const suppliers = pgTable("suppliers", partyColumns(), (t) => [
   unique("suppliers_tenant_key").on(t.businessId, t.id),
 ]);
 
+export const productCategories = pgTable(
+  "product_categories",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("product_categories_tenant_key").on(t.businessId, t.id),
+    uniqueIndex("product_categories_name_key").on(t.businessId, sql`lower(${t.name})`),
+  ],
+);
+
 export const products = pgTable(
   "products",
   {
@@ -142,17 +167,42 @@ export const products = pgTable(
     businessId: businessId(),
     name: text("name").notNull(),
     sku: text("sku"),
+    barcode: text("barcode"),
+    categoryId: uuid("category_id"),
+    description: text("description"),
     unit: text("unit").notNull().default("unit"),
     salePriceMinor: minor("sale_price_minor").notNull(),
+    /** Average cost of one unit on the shelf. Receiving stock at a new price moves it (see core/sale-math.ts). */
     costPriceMinor: minor("cost_price_minor").notNull(),
     reorderLevelMilli: milli("reorder_level_milli").notNull().default(0),
+    /** Set while a product is inactive: kept with its history, but not offered for sale. */
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique("products_tenant_key").on(t.businessId, t.id),
     uniqueIndex("products_sku_key").on(t.businessId, t.sku).where(sql`${t.sku} is not null`),
+    uniqueIndex("products_barcode_key").on(t.businessId, t.barcode).where(sql`${t.barcode} is not null`),
+    tenantFk("products_category_fk", [t.businessId, t.categoryId], productCategories),
     check("products_prices_valid", sql`${t.salePriceMinor} >= 0 and ${t.costPriceMinor} >= 0`),
+  ],
+);
+
+/** One small picture per product, shrunk in the browser before it is sent. Apart from products so lists never load it. */
+export const productImages = pgTable(
+  "product_images",
+  {
+    id: id(),
+    businessId: businessId(),
+    productId: uuid("product_id").notNull(),
+    mimeType: text("mime_type").notNull(),
+    bytes: bytea("bytes").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("product_images_product_idx").on(t.businessId, t.productId, t.createdAt),
+    tenantFk("product_images_product_fk", [t.businessId, t.productId], products),
   ],
 );
 
@@ -165,22 +215,72 @@ export const stockMovements = pgTable(
     productId: uuid("product_id").notNull(),
     kind: movementKindEnum("kind").notNull(),
     deltaMilli: milli("delta_milli").notNull(),
+    /** Cost of one unit when the stock moved, so a loss keeps the value it had that day. */
+    unitCostMinor: minor("unit_cost_minor").notNull(),
+    occurredOn: date("occurred_on").notNull(),
     saleId: uuid("sale_id"),
     purchaseId: uuid("purchase_id"),
+    returnId: uuid("return_id"),
+    /** The movement this one undoes. Unique, so nothing can be undone twice. */
+    reversesId: uuid("reverses_id"),
     reason: text("reason"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("stock_movements_tenant_key").on(t.businessId, t.id),
+    unique("stock_movements_reverses_key").on(t.businessId, t.reversesId),
+    foreignKey({ name: "stock_movements_reverses_fk", columns: [t.businessId, t.reversesId], foreignColumns: [t.businessId, t.id] }),
     index("stock_movements_product_idx").on(t.businessId, t.productId),
+    index("stock_movements_date_idx").on(t.businessId, t.occurredOn),
     check("stock_movements_nonzero", sql`${t.deltaMilli} <> 0`),
     tenantFk("stock_movements_product_fk", [t.businessId, t.productId], products),
     tenantFk("stock_movements_sale_fk", [t.businessId, t.saleId], sales),
     tenantFk("stock_movements_purchase_fk", [t.businessId, t.purchaseId], purchases),
+    tenantFk("stock_movements_return_fk", [t.businessId, t.returnId], saleReturns),
   ],
 );
 
 // ── Sales & money ────────────────────────────────────────────────────────────
+
+/** Where money sits. The balance is always worked out from the entries, never stored. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    kind: accountKindEnum("kind").notNull(),
+    /** What it held before the first entry recorded here. */
+    openingBalanceMinor: minor("opening_balance_minor").notNull().default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("accounts_tenant_key").on(t.businessId, t.id),
+    uniqueIndex("accounts_name_key").on(t.businessId, sql`lower(${t.name})`),
+  ],
+);
+
+/** Taxes the business chose to charge. TILLWISE ships none: what applies is for the owner to decide. */
+export const taxRates = pgTable(
+  "tax_rates",
+  {
+    id: id(),
+    businessId: businessId(),
+    name: text("name").notNull(),
+    /** Thousandths of a percent: 7.5% is 7500. */
+    rateMilli: integer("rate_milli").notNull(),
+    /** Ticked for a new sale unless someone unticks it. */
+    byDefault: boolean("by_default").notNull().default(false),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("tax_rates_tenant_key").on(t.businessId, t.id),
+    check("tax_rates_rate_valid", sql`${t.rateMilli} > 0 and ${t.rateMilli} <= 100000`),
+  ],
+);
 
 export const sales = pgTable(
   "sales",
@@ -193,7 +293,11 @@ export const sales = pgTable(
     subtotalMinor: minor("subtotal_minor").notNull(),
     discountMinor: minor("discount_minor").notNull().default(0),
     taxMinor: minor("tax_minor").notNull().default(0),
+    /** The taxes behind tax_minor, copied so a later rate change leaves this sale alone. */
+    taxLines: jsonb("tax_lines").$type<TaxLine[]>().notNull().default(sql`'[]'::jsonb`),
     totalMinor: minor("total_minor").notNull(),
+    /** The number on the shop's own receipt or invoice, if it has one. */
+    reference: text("reference"),
     note: text("note"),
     ...voidColumns(),
     createdBy: uuid("created_by").references(() => users.id),
@@ -217,6 +321,8 @@ export const saleItems = pgTable(
     id: id(),
     businessId: businessId(),
     saleId: uuid("sale_id").notNull(),
+    /** Where the line stood when it was entered, so a receipt reads the same every time. */
+    position: integer("position").notNull().default(0),
     productId: uuid("product_id").notNull(),
     /** Snapshots: later product edits must not change history. */
     productName: text("product_name").notNull(),
@@ -226,14 +332,99 @@ export const saleItems = pgTable(
     lineCostMinor: minor("line_cost_minor").notNull(),
   },
   (t) => [
+    unique("sale_items_tenant_key").on(t.businessId, t.id),
     index("sale_items_sale_idx").on(t.businessId, t.saleId),
+    index("sale_items_product_idx").on(t.businessId, t.productId),
     tenantFk("sale_items_sale_fk", [t.businessId, t.saleId], sales),
     tenantFk("sale_items_product_fk", [t.businessId, t.productId], products),
     check("sale_items_quantity_positive", sql`${t.quantityMilli} > 0`),
   ],
 );
 
-/** Money received from customers ("in") or paid to suppliers ("out"). */
+/**
+ * A sale someone started and has not confirmed. It lives apart from `sales`, so no total, balance or stock figure
+ * can ever pick it up. Confirming one records a normal sale from `input`.
+ */
+export const saleDrafts = pgTable(
+  "sale_drafts",
+  {
+    id: id(),
+    businessId: businessId(),
+    label: text("label").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    status: draftStatusEnum("status").notNull().default("open"),
+    saleId: uuid("sale_id"),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("sale_drafts_status_idx").on(t.businessId, t.status),
+    tenantFk("sale_drafts_sale_fk", [t.businessId, t.saleId], sales),
+  ],
+);
+
+/** Goods brought back. It reduces what the sale is worth and, when more was paid than is now due, refunds the rest. */
+export const saleReturns = pgTable(
+  "sale_returns",
+  {
+    id: id(),
+    businessId: businessId(),
+    number: integer("number").notNull(),
+    saleId: uuid("sale_id").notNull(),
+    customerId: uuid("customer_id"),
+    occurredOn: date("occurred_on").notNull(),
+    /** Goods at the price paid, after their share of the sale's discount. */
+    netMinor: minor("net_minor").notNull(),
+    taxMinor: minor("tax_minor").notNull().default(0),
+    totalMinor: minor("total_minor").notNull(),
+    /** Cost of what went back on the shelf. Goods too damaged to sell again stay a cost of the sale. */
+    costMinor: minor("cost_minor").notNull(),
+    refundMinor: minor("refund_minor").notNull(),
+    reason: text("reason").notNull(),
+    ...voidColumns(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("sale_returns_tenant_key").on(t.businessId, t.id),
+    unique("sale_returns_number_key").on(t.businessId, t.number),
+    index("sale_returns_date_idx").on(t.businessId, t.occurredOn),
+    index("sale_returns_sale_idx").on(t.businessId, t.saleId),
+    tenantFk("sale_returns_sale_fk", [t.businessId, t.saleId], sales),
+    tenantFk("sale_returns_customer_fk", [t.businessId, t.customerId], customers),
+    check(
+      "sale_returns_consistent",
+      sql`${t.totalMinor} = ${t.netMinor} + ${t.taxMinor} and ${t.netMinor} >= 0 and ${t.taxMinor} >= 0 and ${t.costMinor} >= 0 and ${t.refundMinor} between 0 and ${t.totalMinor}`,
+    ),
+  ],
+);
+
+export const saleReturnItems = pgTable(
+  "sale_return_items",
+  {
+    id: id(),
+    businessId: businessId(),
+    returnId: uuid("return_id").notNull(),
+    saleItemId: uuid("sale_item_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    quantityMilli: milli("quantity_milli").notNull(),
+    netMinor: minor("net_minor").notNull(),
+    taxMinor: minor("tax_minor").notNull(),
+    costMinor: minor("cost_minor").notNull(),
+    restocked: boolean("restocked").notNull(),
+  },
+  (t) => [
+    index("sale_return_items_return_idx").on(t.businessId, t.returnId),
+    index("sale_return_items_item_idx").on(t.businessId, t.saleItemId),
+    tenantFk("sale_return_items_return_fk", [t.businessId, t.returnId], saleReturns),
+    tenantFk("sale_return_items_sale_item_fk", [t.businessId, t.saleItemId], saleItems),
+    tenantFk("sale_return_items_product_fk", [t.businessId, t.productId], products),
+    check("sale_return_items_quantity_positive", sql`${t.quantityMilli} > 0`),
+  ],
+);
+
+/** Money received from customers ("in"), or paid out to suppliers and refunded to customers ("out"). */
 export const payments = pgTable(
   "payments",
   {
@@ -244,8 +435,12 @@ export const payments = pgTable(
     supplierId: uuid("supplier_id"),
     saleId: uuid("sale_id"),
     purchaseId: uuid("purchase_id"),
+    /** Set on a refund: the return it was paid for. */
+    returnId: uuid("return_id"),
+    accountId: uuid("account_id").notNull(),
     amountMinor: minor("amount_minor").notNull(),
     method: paymentMethodEnum("method").notNull(),
+    reference: text("reference"),
     occurredOn: date("occurred_on").notNull(),
     note: text("note"),
     ...voidColumns(),
@@ -253,17 +448,85 @@ export const payments = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    unique("payments_tenant_key").on(t.businessId, t.id),
     index("payments_date_idx").on(t.businessId, t.occurredOn),
+    index("payments_account_idx").on(t.businessId, t.accountId),
     index("payments_customer_idx").on(t.businessId, t.customerId),
     tenantFk("payments_customer_fk", [t.businessId, t.customerId], customers),
     tenantFk("payments_supplier_fk", [t.businessId, t.supplierId], suppliers),
     tenantFk("payments_sale_fk", [t.businessId, t.saleId], sales),
     tenantFk("payments_purchase_fk", [t.businessId, t.purchaseId], purchases),
+    tenantFk("payments_return_fk", [t.businessId, t.returnId], saleReturns),
+    tenantFk("payments_account_fk", [t.businessId, t.accountId], accounts),
     check("payments_amount_positive", sql`${t.amountMinor} > 0`),
     check(
       "payments_direction_consistent",
-      sql`(${t.direction} = 'in' and ${t.supplierId} is null and ${t.purchaseId} is null) or (${t.direction} = 'out' and ${t.customerId} is null and ${t.saleId} is null)`,
+      sql`case when ${t.returnId} is not null then ${t.direction} = 'out' and ${t.saleId} is not null and ${t.supplierId} is null and ${t.purchaseId} is null when ${t.direction} = 'in' then ${t.supplierId} is null and ${t.purchaseId} is null else ${t.customerId} is null and ${t.saleId} is null end`,
     ),
+  ],
+);
+
+/**
+ * What each payment settled. One transfer can clear several sales, and one sale can be paid in several goes, so this
+ * is where "how much of this sale is still owed" comes from.
+ */
+export const paymentAllocations = pgTable(
+  "payment_allocations",
+  {
+    id: id(),
+    businessId: businessId(),
+    paymentId: uuid("payment_id").notNull(),
+    saleId: uuid("sale_id"),
+    purchaseId: uuid("purchase_id"),
+    amountMinor: minor("amount_minor").notNull(),
+  },
+  (t) => [
+    index("payment_allocations_payment_idx").on(t.businessId, t.paymentId),
+    index("payment_allocations_sale_idx").on(t.businessId, t.saleId),
+    index("payment_allocations_purchase_idx").on(t.businessId, t.purchaseId),
+    tenantFk("payment_allocations_payment_fk", [t.businessId, t.paymentId], payments),
+    tenantFk("payment_allocations_sale_fk", [t.businessId, t.saleId], sales),
+    tenantFk("payment_allocations_purchase_fk", [t.businessId, t.purchaseId], purchases),
+    check("payment_allocations_valid", sql`${t.amountMinor} > 0 and (${t.saleId} is null) <> (${t.purchaseId} is null)`),
+  ],
+);
+
+/** Money moved between the business's own accounts. Never income and never an expense. */
+export const accountTransfers = pgTable(
+  "account_transfers",
+  {
+    id: id(),
+    businessId: businessId(),
+    fromAccountId: uuid("from_account_id").notNull(),
+    toAccountId: uuid("to_account_id").notNull(),
+    amountMinor: minor("amount_minor").notNull(),
+    occurredOn: date("occurred_on").notNull(),
+    note: text("note"),
+    ...voidColumns(),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("account_transfers_date_idx").on(t.businessId, t.occurredOn),
+    tenantFk("account_transfers_from_fk", [t.businessId, t.fromAccountId], accounts),
+    tenantFk("account_transfers_to_fk", [t.businessId, t.toAccountId], accounts),
+    check("account_transfers_valid", sql`${t.amountMinor} > 0 and ${t.fromAccountId} <> ${t.toAccountId}`),
+  ],
+);
+
+/** `slug` is what an expense stores. The name can be reworded without touching any record. */
+export const expenseCategories = pgTable(
+  "expense_categories",
+  {
+    businessId: businessId(),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.businessId, t.slug] }),
+    uniqueIndex("expense_categories_name_key").on(t.businessId, sql`lower(${t.name})`),
   ],
 );
 
@@ -277,8 +540,12 @@ export const expenses = pgTable(
     amountMinor: minor("amount_minor").notNull(),
     method: paymentMethodEnum("method").notNull(),
     occurredOn: date("occurred_on").notNull(),
+    accountId: uuid("account_id").notNull(),
     supplierId: uuid("supplier_id"),
+    /** Number on the paper receipt or bill that backs this up. */
+    documentRef: text("document_ref"),
     documentId: uuid("document_id"),
+    notes: text("notes"),
     ...voidColumns(),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
@@ -287,6 +554,12 @@ export const expenses = pgTable(
     index("expenses_date_idx").on(t.businessId, t.occurredOn),
     tenantFk("expenses_supplier_fk", [t.businessId, t.supplierId], suppliers),
     tenantFk("expenses_document_fk", [t.businessId, t.documentId], documents),
+    tenantFk("expenses_account_fk", [t.businessId, t.accountId], accounts),
+    foreignKey({
+      name: "expenses_category_fk",
+      columns: [t.businessId, t.category],
+      foreignColumns: [expenseCategories.businessId, expenseCategories.slug],
+    }),
     check("expenses_amount_positive", sql`${t.amountMinor} > 0`),
   ],
 );
@@ -337,13 +610,19 @@ export const purchases = pgTable(
     id: id(),
     businessId: businessId(),
     number: integer("number").notNull(),
-    supplierId: uuid("supplier_id").notNull(),
+    /** Empty when goods were paid for in full from someone who is not on file. */
+    supplierId: uuid("supplier_id"),
+    /** The supplier's own invoice number. */
+    reference: text("reference"),
+    note: text("note"),
     quotationId: uuid("quotation_id"),
     documentId: uuid("document_id"),
     status: purchaseStatusEnum("status").notNull().default("ordered"),
     orderedOn: date("ordered_on").notNull(),
     receivedOn: date("received_on"),
     totalMinor: minor("total_minor").notNull(),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedBy: uuid("voided_by").references(() => users.id),
     voidReason: text("void_reason"),
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: createdAt(),
@@ -363,12 +642,14 @@ export const purchaseItems = pgTable(
     id: id(),
     businessId: businessId(),
     purchaseId: uuid("purchase_id").notNull(),
+    position: integer("position").notNull().default(0),
     productId: uuid("product_id").notNull(),
     quantityMilli: milli("quantity_milli").notNull(),
     unitCostMinor: minor("unit_cost_minor").notNull(),
     lineTotalMinor: minor("line_total_minor").notNull(),
   },
   (t) => [
+    index("purchase_items_purchase_idx").on(t.businessId, t.purchaseId),
     tenantFk("purchase_items_purchase_fk", [t.businessId, t.purchaseId], purchases),
     tenantFk("purchase_items_product_fk", [t.businessId, t.productId], products),
     check("purchase_items_valid", sql`${t.quantityMilli} > 0 and ${t.unitCostMinor} >= 0`),
@@ -556,3 +837,43 @@ export const notifications = pgTable(
   },
   (t) => [index("notifications_time_idx").on(t.businessId, t.createdAt)],
 );
+
+/**
+ * Balances, defined once in drizzle/0003 so that a list, a page, a payment and a total can never disagree about what is
+ * owed. The views run with the caller's rights, so row-level security applies to them too.
+ */
+export const saleBalances = pgView("sale_balances", {
+  businessId: uuid("business_id").notNull(),
+  saleId: uuid("sale_id").notNull(),
+  returnedMinor: minor("returned_minor").notNull(),
+  paidMinor: minor("paid_minor").notNull(),
+  refundedMinor: minor("refunded_minor").notNull(),
+  outstandingMinor: minor("outstanding_minor").notNull(),
+}).existing();
+
+export const purchaseBalances = pgView("purchase_balances", {
+  businessId: uuid("business_id").notNull(),
+  purchaseId: uuid("purchase_id").notNull(),
+  paidMinor: minor("paid_minor").notNull(),
+  outstandingMinor: minor("outstanding_minor").notNull(),
+}).existing();
+
+/** Positive: they owe the business. Negative: they are in credit. */
+export const customerBalances = pgView("customer_balances", {
+  businessId: uuid("business_id").notNull(),
+  customerId: uuid("customer_id").notNull(),
+  balanceMinor: minor("balance_minor").notNull(),
+}).existing();
+
+/** Positive: the business owes them. Negative: they were paid in advance. */
+export const supplierBalances = pgView("supplier_balances", {
+  businessId: uuid("business_id").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+  balanceMinor: minor("balance_minor").notNull(),
+}).existing();
+
+export const accountBalances = pgView("account_balances", {
+  businessId: uuid("business_id").notNull(),
+  accountId: uuid("account_id").notNull(),
+  balanceMinor: minor("balance_minor").notNull(),
+}).existing();

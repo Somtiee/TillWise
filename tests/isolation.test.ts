@@ -36,6 +36,13 @@ describe("tenant isolation", () => {
     expect(rows).toEqual([]);
   });
 
+  it("runs every view as the person asking, so row-level security still applies", async () => {
+    const { rows } = await admin.query(`
+      select relname, coalesce(reloptions::text, '') as options from pg_class where relkind = 'v' and relnamespace = 'public'::regnamespace`);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => !/security_invoker=(true|on)/.test(row.options))).toEqual([]);
+  });
+
   it("links tenant tables only through keys that include business_id", async () => {
     const { rows } = await admin.query(`
       select f.conname from pg_constraint f

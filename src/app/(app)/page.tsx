@@ -32,6 +32,7 @@ interface Summary {
   grossProfit: Money;
   expenses: Money;
   expensesByCategory: { category: string; total: Money }[];
+  stockWrittenOff: Money;
   netProfit: Money;
   cashIn: Money;
   cashOut: Money;
@@ -43,6 +44,7 @@ interface Sale {
   date: string;
   customer: string | null;
   total: Money;
+  owed: Money;
 }
 
 export default async function OverviewPage() {
@@ -92,14 +94,15 @@ export default async function OverviewPage() {
               heading={ctx.business.name}
               note={`${dayLabel(month.from)} to ${dayLabel(month.to)}`}
               lines={[
-                { label: "Sales", value: summary.revenue.display },
-                { label: "Cost of goods", value: summary.costOfGoods.display, less: true },
+                { label: "Net sales", value: summary.revenue.display },
+                { label: "cost of goods", value: summary.costOfGoods.display, less: true },
                 { label: "Gross profit", value: summary.grossProfit.display, subtotal: true },
                 ...(summary.expensesByCategory.length <= 6
-                  ? summary.expensesByCategory.map(({ category, total }) => ({ label: category.replace("_", " "), value: total.display, less: true }))
-                  : [{ label: "Expenses", value: summary.expenses.display, less: true }]),
+                  ? summary.expensesByCategory.map(({ category, total }) => ({ label: category, value: total.display, less: true }))
+                  : [{ label: "expenses", value: summary.expenses.display, less: true }]),
+                ...(summary.stockWrittenOff.minor ? [{ label: "stock written off", value: summary.stockWrittenOff.display, less: true }] : []),
               ]}
-              totalLabel="Net profit"
+              totalLabel="Estimated operating surplus"
               total={summary.netProfit.display}
               footer={`${summary.salesCount} ${summary.salesCount === 1 ? "sale" : "sales"}, added up from your records`}
             />
@@ -123,7 +126,7 @@ export default async function OverviewPage() {
               <ApprovalSlips items={pending} isOwner={ctx.role === "owner"} />
             </Card>
           )}
-          <Card title="Latest sales" order={7} flush action={<Link href="/transactions" className="font-semibold text-brand hover:underline">See all</Link>}>
+          <Card title="Latest sales" order={7} flush action={<Link href="/transactions?type=sale" className="font-semibold text-brand hover:underline">See all</Link>}>
             {recent.length === 0 ? (
               <Empty icon="transactions" title="No sales yet" action={<OpenEntry entry={{ kind: "sale" }} variant="primary">Record the first sale</OpenEntry>}>
                 Each sale updates stock, balances and profit together.
@@ -131,13 +134,15 @@ export default async function OverviewPage() {
             ) : (
               <ul className="divide-y divide-line pb-1">
                 {recent.map((sale) => (
-                  <li key={sale.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="in" className="size-[1.15rem]" /></span>
+                  <li key={sale.id}>
+                    <Link href={`/transactions/sales/${sale.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-page sm:px-5">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="transactions" className="size-[1.15rem]" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{sale.customer ?? "Walk-in"}</span>
                       <span className="block text-sm text-muted">Sale {sale.number}, {dayLabel(sale.date)}</span>
                     </span>
-                    <span className="figures shrink-0">{sale.total.display}</span>
+                    <span className="shrink-0 text-right"><span className="figures block">{sale.total.display}</span>{sale.owed.minor > 0 && <span className="text-sm text-warn">{sale.owed.display} owing</span>}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -146,14 +151,14 @@ export default async function OverviewPage() {
         </div>
         <div className="grid min-w-0 gap-4 @2xl:col-span-5">
           <AskCard />
-          <Card title="Running low" order={8} action={<Link href="/inventory" className="font-semibold text-brand hover:underline">Inventory</Link>}>
+          <Card title="Running low" order={8} action={<Link href="/inventory?show=low" className="font-semibold text-brand hover:underline">Inventory</Link>}>
             {lowStock.length === 0 ? (
               <p className="text-muted">Every product is above its reorder level.</p>
             ) : (
               <ul className="space-y-3">
                 {lowStock.map((item) => (
                   <li key={item.id} className="flex items-baseline justify-between gap-4">
-                    <span className="min-w-0 font-medium break-words">{item.name}</span>
+                    <Link href={`/inventory/${item.id}`} className="min-w-0 font-medium break-words hover:text-brand hover:underline">{item.name}</Link>
                     <span className="shrink-0 text-right">
                       <span className="font-semibold text-warn">{item.onHand} {item.unit} left</span>
                       <span className="block text-sm text-muted">reorder at {item.reorderLevel}</span>

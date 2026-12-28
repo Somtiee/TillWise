@@ -7,7 +7,7 @@ import { findOperation, operations } from "@/modules/registry";
 
 const APPROVAL_NOTE = " This is filed for a person to confirm; it has not happened until they do.";
 
-export const tools: Anthropic.Tool[] = operations.map((operation) => {
+export const tools: Anthropic.Tool[] = operations.filter((operation) => operation.copilot !== false).map((operation) => {
   const { $schema: _, ...schema } = z.toJSONSchema(operation.input, { io: "input" });
   return {
     name: operation.name,
@@ -36,7 +36,7 @@ export async function runTool(ctx: Ctx, call: Anthropic.ToolUseBlock): Promise<T
   });
   try {
     const operation = findOperation(call.name);
-    if (!operation) throw new AppError("not_found", `Unknown tool: ${call.name}`);
+    if (!operation || operation.copilot === false) throw new AppError("not_found", `Unknown tool: ${call.name}`);
     const agentCtx: Ctx = { ...ctx, via: "agent" };
     if (operation.kind === "query") {
       return { block: reply(forModel(await runQuery(agentCtx, operation, call.input))) };

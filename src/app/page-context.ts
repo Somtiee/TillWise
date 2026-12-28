@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCtx } from "@/auth/session";
+import { hasRole } from "@/core/context";
 import { AppError } from "@/core/errors";
 
 /**
@@ -14,4 +15,11 @@ export async function pageCtx() {
     if (error.code === "onboarding_required") redirect("/onboarding");
     redirect("/welcome");
   }
+}
+
+/** For pages with money figures or supplier terms. Staff are sent to the overview; the queries refuse them too. */
+export async function managerCtx() {
+  const ctx = await pageCtx();
+  if (!hasRole(ctx.role, "manager")) redirect("/");
+  return ctx;
 }

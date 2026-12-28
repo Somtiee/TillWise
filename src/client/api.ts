@@ -33,3 +33,5 @@ export const decide = (id: string, decision: "approve" | "reject") =>
   read<unknown>(fetch(`/api/approvals/${id}`, json({ decision })));
 
 export const switchBusiness = (businessId: string) => read<{ name: string }>(fetch("/api/workspace", json({ businessId })));
+
+export const openDemo = () => read<{ name: string }>(fetch("/api/workspace/demo", json({})));

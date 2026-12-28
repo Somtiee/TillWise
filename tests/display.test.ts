@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { changePercent, monthOf, sameDaysBefore } from "@/app/period";
+import { catalogueFilters } from "@/app/filters";
+import { changePercent, firstWeekday, monthOf, periodOf, sameDaysBefore } from "@/app/period";
+import { toCsv } from "@/core/csv";
 import { compactMoney, roundUp } from "@/components/charts/format";
 
 describe("months", () => {
@@ -30,4 +32,40 @@ describe("chart labels", () => {
     expect(compactMoney(2_500_000_00, "USD")).toBe("$2.5M");
     expect(compactMoney(75_000, "UGX")).toContain("75K");
   });
+});
+
+describe("periods", () => {
+  const at = (period: string, more = {}) => {
+    const { from, to } = periodOf({ period, ...more }, "2027-01-02", 1);
+    return `${from} ${to}`;
+  };
+  it("covers each preset, across a new year", () => {
+    expect(at("today")).toBe("2027-01-02 2027-01-02");
+    expect(at("yesterday")).toBe("2027-01-01 2027-01-01");
+    expect(at("week")).toBe("2026-12-28 2027-01-02");
+    expect(at("month")).toBe("2027-01-01 2027-01-02");
+    expect(at("last-month")).toBe("2026-12-01 2026-12-31");
+  });
+  it("takes chosen dates, and falls back to this month when they make no sense", () => {
+    expect(at("custom", { from: "2026-11-05", to: "2026-11-09" })).toBe("2026-11-05 2026-11-09");
+    expect(at("custom", { from: "2026-11-09", to: "2026-11-05" })).toBe("2027-01-01 2027-01-02");
+    expect(at("custom", { from: "2026-02-31x", to: "';drop" })).toBe("2027-01-01 2027-01-02");
+  });
+  it("starts the week where the business's country does", () => {
+    expect([firstWeekday("NG"), firstWeekday("US")]).toEqual([1, 7]);
+    expect(periodOf({ period: "week" }, "2027-01-03", 7).from).toBe("2027-01-03");
+  });
+});
+
+describe("spreadsheet export", () => {
+  it("quotes what needs quoting and keeps currency signs readable in Excel", () => {
+    expect(toCsv([["Name", "Price"], ['Rice, "long"', "₦1"]])).toBe('\uFEFFName,Price\r\n"Rice, ""long""",₦1\r\n');
+  });
+  it("never lets a name run as a formula, and leaves negative numbers as numbers", () => {
+    expect(toCsv([["=1+1", "@SUM(A1)", "+cmd", "-2.5", null]])).toBe("\uFEFF'=1+1,'@SUM(A1),'+cmd,-2.5,\r\n");
+  });
+});
+
+it("ignores catalogue filters it does not know", () => {
+  expect(JSON.stringify(catalogueFilters({ show: "everything", sort: "random", status: "gone" }))).not.toMatch(/everything|random|gone/);
 });

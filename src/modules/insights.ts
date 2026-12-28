@@ -1,25 +1,31 @@
-import { and, between, count, desc, eq, sql } from "drizzle-orm";
+import { and, between, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { approvals, auditEvents, customers, expenses, payments, saleItems, sales, users } from "@/db/schema";
+import {
+  accountBalances, approvals, auditEvents, customerBalances, expenseCategories, expenses, payments, products, saleItems, saleReturns, sales, stockMovements, supplierBalances, users,
+} from "@/db/schema";
 import { defineQuery } from "@/core/operations";
-import { customerBalances } from "./customers";
+import { stockValue } from "./inventory";
 import { cash, limitInput, periodInput, sum } from "./shared";
 
 /**
- * The one place business totals are calculated. The dashboard, reports and copilot all quote it,
- * so they can never disagree.
+ * The one place business totals are calculated. The dashboard, reports and copilot all quote it, so they can never
+ * disagree. docs/ACCOUNTING.md explains each figure in words.
+ *
+ * Profit and cash are two separate questions. Profit counts a sale on the day it is made, paid or not. Cash counts
+ * money on the day it moves. Moving money between the business's own accounts is neither, and paying a supplier for
+ * stock is cash out but never an expense: the stock becomes a cost when it is sold.
  */
 export const businessSummary = defineQuery({
   name: "business_summary",
   description:
-    "Exact totals for a period: revenue, cost of goods, gross profit, expenses, net profit and cash in and out, plus what customers owe right now. Always use this for totals and profit questions.",
+    "Exact totals for a period: gross and net sales, cost of goods, gross profit, expenses, stock written off and net profit (an estimate of the operating surplus), plus cash in and out. Also what customers owe, what suppliers are owed, stock value and recorded cash right now. Always use this for totals and profit questions.",
   input: periodInput,
   minRole: "manager",
   async run(ctx, { from, to }) {
     const { tx } = ctx;
     const postedSales = and(eq(sales.status, "posted"), between(sales.occurredOn, from, to));
     const [sold] = await tx
-      .select({ count: count(), total: sum(sales.totalMinor), tax: sum(sales.taxMinor) })
+      .select({ count: count(), subtotal: sum(sales.subtotalMinor), discount: sum(sales.discountMinor), tax: sum(sales.taxMinor) })
       .from(sales)
       .where(postedSales);
     const [cost] = await tx
@@ -27,43 +33,69 @@ export const businessSummary = defineQuery({
       .from(saleItems)
       .innerJoin(sales, eq(sales.id, saleItems.saleId))
       .where(postedSales);
+    const [back] = await tx
+      .select({ net: sum(saleReturns.netMinor), tax: sum(saleReturns.taxMinor), cost: sum(saleReturns.costMinor) })
+      .from(saleReturns)
+      .where(and(eq(saleReturns.status, "posted"), between(saleReturns.occurredOn, from, to)));
     const byCategory = await tx
-      .select({ category: expenses.category, total: sum(expenses.amountMinor) })
+      .select({ category: expenseCategories.name, total: sum(expenses.amountMinor) })
       .from(expenses)
+      .innerJoin(expenseCategories, eq(expenseCategories.slug, expenses.category))
       .where(and(eq(expenses.status, "posted"), between(expenses.occurredOn, from, to)))
-      .groupBy(expenses.category)
+      .groupBy(expenseCategories.name)
       .orderBy(desc(sum(expenses.amountMinor)));
+    const value = sql`round(${stockMovements.deltaMilli}::numeric * ${stockMovements.unitCostMinor} / 1000)`;
+    const [stock] = await tx
+      .select({
+        lost: sum(sql`case when ${stockMovements.kind} <> 'adjustment' then -${value} else 0 end`),
+        counted: sum(sql`case when ${stockMovements.kind} = 'adjustment' then ${value} else 0 end`),
+      })
+      .from(stockMovements)
+      .where(and(inArray(stockMovements.kind, ["damage", "correction", "adjustment"]), between(stockMovements.occurredOn, from, to)));
     const [moved] = await tx
       .select({
         in: sum(sql`case when ${payments.direction} = 'in' then ${payments.amountMinor} else 0 end`),
-        out: sum(sql`case when ${payments.direction} = 'out' then ${payments.amountMinor} else 0 end`),
+        refunds: sum(sql`case when ${payments.returnId} is not null then ${payments.amountMinor} else 0 end`),
+        suppliers: sum(sql`case when ${payments.direction} = 'out' and ${payments.returnId} is null then ${payments.amountMinor} else 0 end`),
       })
       .from(payments)
       .where(and(eq(payments.status, "posted"), between(payments.occurredOn, from, to)));
 
-    const balances = customerBalances(ctx);
-    const [receivable] = await tx
-      .select({ total: sum(sql`greatest(${balances.balance}, 0)`) })
-      .from(customers)
-      .leftJoin(balances.sold, eq(balances.sold.customerId, customers.id))
-      .leftJoin(balances.paid, eq(balances.paid.customerId, customers.id));
+    const owedOnly = (balance: typeof customerBalances.balanceMinor | typeof supplierBalances.balanceMinor) => sum(sql`greatest(${balance}, 0)`);
+    const [receivable] = await tx.select({ total: owedOnly(customerBalances.balanceMinor) }).from(customerBalances);
+    const [payable] = await tx.select({ total: owedOnly(supplierBalances.balanceMinor) }).from(supplierBalances);
+    const [shelf] = await tx.select({ total: sum(stockValue) }).from(products);
+    const [held] = await tx.select({ total: sum(accountBalances.balanceMinor) }).from(accountBalances);
 
-    const revenue = sold!.total - sold!.tax;
+    const revenue = sold!.subtotal - sold!.discount - back!.net;
+    const costOfGoods = cost!.total - back!.cost;
+    const grossProfit = revenue - costOfGoods;
     const spent = byCategory.reduce((total, row) => total + row.total, 0);
-    const grossProfit = revenue - cost!.total;
+    const cashOut = moved!.refunds + moved!.suppliers + spent;
     return {
       period: { from, to },
       salesCount: sold!.count,
+      grossSales: cash(ctx, sold!.subtotal),
+      discounts: cash(ctx, sold!.discount),
+      returns: cash(ctx, back!.net),
       revenue: cash(ctx, revenue),
-      taxCollected: cash(ctx, sold!.tax),
-      costOfGoods: cash(ctx, cost!.total),
+      taxCollected: cash(ctx, sold!.tax - back!.tax),
+      costOfGoods: cash(ctx, costOfGoods),
       grossProfit: cash(ctx, grossProfit),
       expenses: cash(ctx, spent),
       expensesByCategory: byCategory.map((row) => ({ category: row.category, total: cash(ctx, row.total) })),
-      netProfit: cash(ctx, grossProfit - spent),
+      stockWrittenOff: cash(ctx, stock!.lost),
+      netProfit: cash(ctx, grossProfit - spent - stock!.lost),
+      stockCountCorrections: cash(ctx, stock!.counted),
       cashIn: cash(ctx, moved!.in),
-      cashOut: cash(ctx, moved!.out + spent),
+      cashOut: cash(ctx, cashOut),
+      refundsPaid: cash(ctx, moved!.refunds),
+      suppliersPaid: cash(ctx, moved!.suppliers),
+      netCash: cash(ctx, moved!.in - cashOut),
       customersOweNow: cash(ctx, receivable!.total),
+      suppliersOwedNow: cash(ctx, payable!.total),
+      stockValueNow: cash(ctx, shelf!.total),
+      cashHeldNow: cash(ctx, held!.total),
     };
   },
 });
@@ -83,10 +115,15 @@ export const dailyTotals = defineQuery({
   async run(ctx, { from, to }) {
     const { tx } = ctx;
     const sold = await tx
-      .select({ date: sales.occurredOn, total: sum(sql`${sales.totalMinor} - ${sales.taxMinor}`) })
+      .select({ date: sales.occurredOn, total: sum(sql`${sales.subtotalMinor} - ${sales.discountMinor}`) })
       .from(sales)
       .where(and(eq(sales.status, "posted"), between(sales.occurredOn, from, to)))
       .groupBy(sales.occurredOn);
+    const back = await tx
+      .select({ date: saleReturns.occurredOn, total: sum(saleReturns.netMinor) })
+      .from(saleReturns)
+      .where(and(eq(saleReturns.status, "posted"), between(saleReturns.occurredOn, from, to)))
+      .groupBy(saleReturns.occurredOn);
     const moved = await tx
       .select({ date: payments.occurredOn, direction: payments.direction, total: sum(payments.amountMinor) })
       .from(payments)
@@ -103,6 +140,7 @@ export const dailyTotals = defineQuery({
       days.set(new Date(at).toISOString().slice(0, 10), { revenue: 0, in: 0, out: 0 });
     }
     for (const row of sold) days.get(row.date)!.revenue += row.total;
+    for (const row of back) days.get(row.date)!.revenue -= row.total;
     for (const row of moved) days.get(row.date)![row.direction] += row.total;
     for (const row of spent) days.get(row.date)!.out += row.total;
     return [...days].map(([date, day]) => ({

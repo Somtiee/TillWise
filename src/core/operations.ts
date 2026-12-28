@@ -12,7 +12,7 @@ import { type Ctx, hasRole, type Role, type TxCtx } from "./context";
 import { AppError } from "./errors";
 
 type Schema = z.ZodObject;
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 export interface AuditEntry {
   action: string;
@@ -27,6 +27,8 @@ export interface Query<S extends Schema = Schema> {
   description: string;
   input: S;
   minRole: Role;
+  /** False for screens' own queries, which would only crowd the copilot's tool list. */
+  copilot?: false;
   run(ctx: TxCtx, input: z.output<S>): Promise<unknown>;
 }
 
@@ -45,6 +47,8 @@ export interface Command<S extends Schema = Schema> {
   description: string;
   input: S;
   minRole: Role;
+  /** False when only a person at a screen can sensibly do it, such as choosing a picture. */
+  copilot?: false;
   /** Touches money or stock. When the copilot asks for it, a person must confirm first. */
   financial: boolean;
   prepare(ctx: TxCtx, input: z.output<S>): Promise<Prepared<S>>;

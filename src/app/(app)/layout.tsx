@@ -26,12 +26,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         businessName: ctx.business.name,
         currency: ctx.business.currency,
         today: today(ctx.business.timezone),
+        isDemo: ctx.business.isDemo,
         isOwner: ctx.role === "owner",
         isManager: hasRole(ctx.role, "manager"),
       }}
       profile={{ ...profile, role: ctx.role }}
-      current={{ id: ctx.business.id, name: ctx.business.name, role: ctx.role }}
-      workspaces={memberships.map(({ business, role }) => ({ id: business.id, name: business.name, role }))}
+      current={{ id: ctx.business.id, name: ctx.business.name, role: ctx.role, isDemo: ctx.business.isDemo }}
+      workspaces={memberships.map(({ business, role }) => ({ id: business.id, name: business.name, role, isDemo: business.isDemo }))}
       approvals={approvals}
       lowStock={lowStock}
       theme={parseTheme(store.get(THEME_COOKIE)?.value)}

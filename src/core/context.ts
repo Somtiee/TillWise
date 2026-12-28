@@ -20,6 +20,8 @@ export interface Business {
   logoUrl: string | null;
   preferences: Record<string, unknown>;
   expenseApprovalMinor: number;
+  /** Invented records to look around in. Never mixed with a real business: it is a business of its own. */
+  isDemo: boolean;
 }
 
 /** Who is acting, for which business. Built from the session only, never from request input. */

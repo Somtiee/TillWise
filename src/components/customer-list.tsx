@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { initials } from "@/components/shell/workspace-switcher";
@@ -19,8 +20,8 @@ const Person = ({ customer }: { customer: Customer }) => (
   <span className="flex min-w-0 items-center gap-3">
     <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand">{initials(customer.name)}</span>
     <span className="min-w-0">
-      <span className="block truncate font-medium">{customer.name}</span>
-      {customer.phone && <a href={`tel:${customer.phone.replace(/[^\d+]/g, "")}`} className="block truncate text-sm text-muted hover:text-brand">{customer.phone}</a>}
+      <Link href={`/transactions?q=${encodeURIComponent(customer.name)}`} className="block truncate py-0.5 font-medium hover:text-brand hover:underline">{customer.name}</Link>
+      {customer.phone && <a href={`tel:${customer.phone.replace(/[^\d+]/g, "")}`} className="block truncate py-0.5 text-sm text-muted hover:text-brand">{customer.phone}</a>}
     </span>
   </span>
 );

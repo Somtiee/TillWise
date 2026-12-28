@@ -147,7 +147,7 @@ function Copies() {
     { title: "Stock", tint: "bg-warn-soft", big: "11 to 9 bags", lines: ["Rice 50kg", "Under its reorder level", "On the restock list"] },
     { title: "Customers", tint: "bg-brand-soft", big: day.sale.credit, lines: [`${day.sale.customer} now owes`, `From ${day.sale.number.toLowerCase()}`, "Clears when a payment is recorded"] },
     { title: "Expenses", tint: "bg-slip", big: day.fuel, lines: ["Generator fuel", "Approved by the owner", "Taken off today's profit"] },
-    { title: "Suppliers", tint: "bg-sunken", big: "Purchases", soon: true, lines: ["Who you buy from", "What they charged last time", "What is on its way"] },
+    { title: "Suppliers", tint: "bg-sunken", big: "Deliveries", lines: ["Who you buy from", "What arrived and what it cost", "What you still owe them"] },
   ];
   return (
     <SampleFrame module="sale, copied into each book" showcase className="text-muted">
@@ -155,7 +155,7 @@ function Copies() {
         {copies.map((copy, index) => (
           <li key={copy.title} className="copy" style={{ "--n": index, zIndex: `var(--z, ${index})` } as CSSProperties}>
             <article className={`h-full border border-line p-6 pb-8 sm:min-h-52 shadow-card lg:min-h-80 lg:pl-9 ${copy.tint} ${index === 0 ? "lg:pl-6" : ""}`}>
-              <h3 className="flex flex-wrap items-center gap-2 font-semibold">{copy.title}{copy.soon && <Chip tone="brand">Coming next</Chip>}</h3>
+              <h3 className="flex flex-wrap items-center gap-2 font-semibold">{copy.title}</h3>
               <p className="figures mt-4 text-2xl whitespace-nowrap lg:mt-14 lg:text-[1.375rem] xl:text-2xl">{copy.big}</p>
               <ul className="mt-3 space-y-1 text-muted">{copy.lines.map((line) => <li key={line}>{line}</li>)}</ul>
             </article>

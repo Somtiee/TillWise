@@ -64,7 +64,7 @@ export function TabBar() {
   const active = layer === "actions";
   const current = TABS.findIndex((tab) => tab && isCurrent(tab.href, path));
   return (
-    <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+    <nav aria-label="Quick navigation" className="print:hidden fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
       <ul className="relative mx-auto grid h-(--tabbar) max-w-lg grid-cols-5">
         <li aria-hidden className={`pointer-events-none absolute top-0 left-0 flex w-1/5 justify-center transition-[transform,opacity] duration-350 ease-out ${current < 0 ? "opacity-0" : ""}`} style={{ transform: `translateX(${Math.max(current, 0) * 100}%)` }}>
           <span className="h-[3px] w-9 bg-brand" />
@@ -101,9 +101,9 @@ export function TabBar() {
   );
 }
 
-/** The five things people reach for on a phone. */
+/** The things people reach for on a phone. */
 export function QuickActions() {
-  const { layer, setLayer, openEntry } = useUi();
+  const { layer, setLayer, openEntry, session } = useUi();
   const router = useRouter();
   const go = (href: string) => {
     setLayer(null);
@@ -112,6 +112,7 @@ export function QuickActions() {
   const actions: { label: string; note: string; icon: IconName | "mark"; run: () => void }[] = [
     { label: "Record a sale", note: "Stock and balances update with it", icon: "transactions", run: () => openEntry({ kind: "sale" }) },
     { label: "Add an expense", note: "Fuel, rent, salaries, supplies", icon: "out", run: () => openEntry({ kind: "expense" }) },
+    ...(session.isManager ? [{ label: "Receive stock", note: "Goods that arrived, paid for or not", icon: "truck" as const, run: () => openEntry({ kind: "receive" }) }] : []),
     { label: "Check stock", note: "What is on hand and running low", icon: "inventory", run: () => go("/inventory") },
     { label: "Upload a document", note: "Receipts, invoices and quotations", icon: "upload", run: () => go("/documents") },
     { label: "Ask the copilot", note: "Questions, or have it draft an entry", icon: "mark", run: () => go("/copilot") },

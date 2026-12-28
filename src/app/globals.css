@@ -44,6 +44,7 @@
   --paper-ink: #12152b;
   --paper-muted: #4d5371;
   --paper-line: light-dark(#c9cfe2, #aab1cd);
+  --paper-danger: #b0231f;
 
   /* Dims the page behind a sheet or drawer. */
   --scrim: rgb(10 13 34 / 0.55);
@@ -209,4 +210,16 @@
     animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important;
     transition-duration: 1ms !important; transition-delay: 0ms !important; scroll-behavior: auto !important;
   }
+}
+
+/* ---------- Printing: the receipt or the record, and nothing around it ---------- */
+
+@media print {
+  @page { margin: 12mm; }
+  :root, :root[data-theme] { color-scheme: light; }
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; max-width: none !important; }
+  .receipt { max-width: 110mm; margin: 0 auto; padding-bottom: 0; background: none; border: 0; box-shadow: none; mask: none; clip-path: none; }
+  [data-sonner-toaster] { display: none; }
 }

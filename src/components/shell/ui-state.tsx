@@ -2,19 +2,50 @@
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 
+/** What a form about a product needs to know about it. */
+export interface ProductRef {
+  id: string;
+  name: string;
+  unit: string;
+  onHand: string;
+}
+
+export interface ProductDetails extends ProductRef {
+  sku: string | null;
+  barcode: string | null;
+  categoryId: string | null;
+  description: string | null;
+  reorderLevel: string;
+  imageId: string | null;
+  /** Plain decimals, ready for a form field. */
+  salePrice: string;
+  costPrice: string;
+}
+
 export type Entry =
   | { kind: "sale" }
   | { kind: "expense" }
   | { kind: "customer" }
-  | { kind: "product" }
+  | { kind: "supplier" }
+  | { kind: "product"; product?: ProductDetails }
   | { kind: "payment"; customer: { id: string; name: string; owes: string } }
-  | { kind: "count"; product: { id: string; name: string; unit: string; onHand: string } };
+  | { kind: "sale_payment"; sale: { id: string; number: number; owed: string } }
+  | { kind: "pay_supplier"; supplier: { id: string; name: string; owed: string } }
+  | { kind: "return"; saleId: string }
+  | { kind: "receive"; product?: ProductRef }
+  | { kind: "count"; product: ProductRef }
+  | { kind: "loss"; product: ProductRef }
+  | { kind: "transfer" }
+  | { kind: "account"; account?: { id: string; name: string; openingBalance: string; closed: boolean } }
+  /** Any one command that only needs a reason, a name or a yes. */
+  | { kind: "confirm"; command: string; input: Record<string, unknown>; title: string; note: string; label: string; ask?: { field: "reason" | "name"; label: string; placeholder?: string; value?: string }; danger?: boolean };
 
 export interface Session {
   businessName: string;
   currency: string;
   /** Today's date where the business trades. */
   today: string;
+  isDemo: boolean;
   isOwner: boolean;
   isManager: boolean;
 }

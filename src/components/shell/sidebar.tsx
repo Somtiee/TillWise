@@ -7,7 +7,8 @@ import { Mark, Wordmark } from "@/components/brand";
 import { Icon } from "@/components/icons";
 import { IconButton } from "@/components/ui/button";
 import { Tip } from "@/components/ui/menu";
-import { direction, isCurrent, NAV } from "./nav";
+import { direction, isCurrent, type NAV, navFor } from "./nav";
+import { useUi } from "./ui-state";
 
 export function NavIcon({ name, className = "size-5" }: { name: (typeof NAV)[number]["icon"]; className?: string }) {
   return name === "mark" ? <Mark className={`shrink-0 ${className}`} /> : <Icon name={name} className={className} />;
@@ -15,7 +16,8 @@ export function NavIcon({ name, className = "size-5" }: { name: (typeof NAV)[num
 
 export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
-  const active = NAV.findIndex((item) => isCurrent(item.href, path));
+  const items = navFor(useUi().session.isManager);
+  const active = items.findIndex((item) => isCurrent(item.href, path));
   return (
     <nav aria-label="Main">
       <ul className="relative space-y-0.5">
@@ -24,7 +26,7 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
           {/* The same square tick the phone tab bar uses. */}
           <span className="absolute top-3 -left-3 h-5 w-[3px] bg-brand" />
         </li>
-        {NAV.map((item) => {
+        {items.map((item) => {
           const current = isCurrent(item.href, path);
           return (
             <li key={item.href}>
@@ -52,7 +54,7 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
 /** Desktop and laptop. The width comes from --sidebar, which the content column shares. */
 export function Sidebar({ collapsed, onToggle, switcher }: { collapsed: boolean; onToggle: () => void; switcher: ReactNode }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar) flex-col border-r border-line bg-surface transition-[width] duration-300 ease-out lg:flex">
+    <aside className="print:hidden! fixed inset-y-0 left-0 z-30 hidden w-(--sidebar) flex-col border-r border-line bg-surface transition-[width] duration-300 ease-out lg:flex">
       <Link href="/" aria-label="TILLWISE overview" className="mx-3 flex h-(--topbar) shrink-0 items-center gap-3 overflow-hidden px-2">
         <Mark className="size-7 shrink-0 text-brand" />
         <Wordmark className={`h-[0.95rem] w-auto shrink-0 transition-opacity duration-200 ${collapsed ? "opacity-0" : ""}`} />

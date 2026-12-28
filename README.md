@@ -4,6 +4,7 @@ Your AI business operations manager: sales, expenses, stock, customers, supplier
 workspace, with a copilot that works from the same records you do. Built for Fly.io Hack-mas 2026.
 
 - [Architecture](docs/ARCHITECTURE.md): how it fits together, data model, tools, security rules
+- [Accounting](docs/ACCOUNTING.md): what every figure means and how stock is costed
 - [Roadmap and integration status](docs/ROADMAP.md): what works, what is untested, what is next
 
 ## Run it locally

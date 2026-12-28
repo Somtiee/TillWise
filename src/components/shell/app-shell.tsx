@@ -73,10 +73,10 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, sid
       <Sidebar collapsed={collapsed} onToggle={toggleSidebar} switcher={<WorkspaceSwitcher current={current} workspaces={workspaces} collapsed={collapsed} />} />
 
       <div
-        className="flex min-h-dvh flex-col transition-[padding] duration-300 ease-out lg:pl-(--sidebar) xl:pr-(--panel)"
+        className="flex min-h-dvh flex-col transition-[padding] duration-300 ease-out lg:pl-(--sidebar) xl:pr-(--panel) print:p-0!"
         style={{ "--panel": panelOpen ? "25rem" : "0rem" } as CSSProperties}
       >
-        <header className="sticky top-0 z-20 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
+        <header className="print:hidden sticky top-0 z-20 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
           <div className="flex h-(--topbar) items-center gap-1.5 px-2 sm:px-4 lg:px-6">
             <IconButton name="menu" label="Open menu" onClick={() => setLayer("nav")} className="lg:hidden" />
             <Link href="/" className="min-w-0 truncate pr-2 font-semibold sm:max-w-52 sm:shrink-0 lg:hidden">{current.name}</Link>
@@ -104,6 +104,12 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, sid
             </div>
           </div>
         </header>
+        {session.isDemo && (
+          <p className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-center text-sm text-warn print:hidden">
+            <Icon name="alert" className="size-4" />
+            <span><strong className="font-semibold">Demo shop.</strong> Everything here is invented. Nothing you do reaches your own business.</span>
+          </p>
+        )}
         <main
           id="main"
           tabIndex={-1}

@@ -3,7 +3,7 @@
 import { type ComponentProps, type ReactNode, useId } from "react";
 import { Icon } from "@/components/icons";
 
-const CONTROL =
+export const CONTROL =
   "h-11 w-full min-w-0 rounded-control border border-line-strong/60 bg-surface px-3 transition-[border-color,box-shadow] duration-150 placeholder:text-muted hover:border-line-strong focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger user-invalid:shadow-[0_0_0_3px_var(--danger-soft)]";
 
 function Labelled({ label, hint, id, children, className = "" }: { label: string; hint?: ReactNode; id: string; children: ReactNode; className?: string }) {

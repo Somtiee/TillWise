@@ -14,7 +14,9 @@ slips, the logo, the public page and the onboarding receipt). Everything else st
 | Buttons, cards, sheets, menus, fields, tables, empty and sample states | `src/components/ui` |
 | Charts | `src/components/charts` |
 | Shell: sidebar, top bar, tab bar, drawer, search, theme | `src/components/shell` |
-| Entry sheets | `src/components/entry` |
+| Entry sheets, product keys | `src/components/entry` |
+| Filters and pages kept in the address | `src/components/ui/url-filters.tsx`, read by `src/app/filters.ts` |
+| Receipt, ledger and stock history tables | `src/components/receipt.tsx`, `ledger-table.tsx`, `movement-table.tsx` |
 | Copilot panel, page and conversation | `src/components/copilot` |
 | Public page: hero scene, sections, scroll movement | `src/app/welcome`, `src/components/landing` |
 
@@ -26,6 +28,9 @@ slips, the logo, the public page and the onboarding receipt). Everything else st
 - **Figures:** `<Figure>` rolls the characters of a string the server formatted. Never count up a number in the browser.
 - **Layout:** pages respond to their container (`@2xl:`), not the window, because the copilot panel can take 25rem of it.
 - **Phones:** lists replace tables, sheets replace dialogs, and the + in the tab bar holds the main actions. Touch targets are 44px.
+- **Money direction:** + and − only where money moved. A sale has no sign, because it may not be paid.
+- **Undoing:** a posted record offers Void with a reason, never Delete. Say what will change before the button.
+- **Printing:** `print:hidden` on everything but the record. A receipt never shows cost or profit.
 - **Motion:** one curve in, one out, under 600ms for anything that follows a tap. Pages wrap themselves in `<Page>` and links pass
   `transitionTypes` so movement matches the menu. Nothing waits for an animation, and reduced motion turns all of it off.
 - **Public page motion:** scroll movement is CSS scroll timelines, off the main thread, and the page is complete without them.

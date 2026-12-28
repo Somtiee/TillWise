@@ -1,0 +1,81 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { fullDate } from "@/components/charts/format";
+import { OpenEntry } from "@/components/entry/open-entry";
+import { Page } from "@/components/shell/page";
+import { Card, PageHeader } from "@/components/ui/card";
+import { Back, Facts } from "@/components/ui/facts";
+import { Chip } from "@/components/ui/states";
+import { DataTable } from "@/components/ui/table";
+import type { Money } from "@/core/money";
+import { getPurchase } from "@/modules/suppliers";
+import { pageCtx } from "../../../../page-context";
+import { readOr404 } from "../../../../page-query";
+
+export const metadata: Metadata = { title: "Delivery" };
+
+interface Purchase {
+  id: string;
+  number: number;
+  date: string;
+  recordedBy: string | null;
+  supplier: { id: string; name: string } | null;
+  reference: string | null;
+  note: string | null;
+  status: string;
+  voidReason: string | null;
+  items: { id: string; productId: string; name: string; unit: string; quantity: string; unitCost: Money; total: Money }[];
+  total: Money;
+  paid: Money;
+  owed: Money;
+}
+
+export default async function PurchasePage({ params }: PageProps<"/transactions/purchases/[id]">) {
+  const ctx = await pageCtx();
+  const purchase = await readOr404<Purchase>(ctx, getPurchase, { purchaseId: (await params).id });
+  const live = purchase.status === "received";
+  return (
+    <Page>
+      <Back href="/suppliers">Suppliers</Back>
+      <PageHeader title={`Delivery ${purchase.number}`} note={`${purchase.supplier?.name ?? "No supplier recorded"}, ${fullDate(purchase.date)}`}>
+        {live && purchase.owed.minor > 0 && purchase.supplier && <OpenEntry variant="primary" entry={{ kind: "pay_supplier", supplier: { id: purchase.supplier.id, name: purchase.supplier.name, owed: purchase.owed.display } }}>Pay supplier</OpenEntry>}
+        {live && (
+          <OpenEntry variant="ghost" entry={{ kind: "confirm", command: "void_purchase", input: { purchaseId: purchase.id }, title: `Void delivery ${purchase.number}?`, note: "For a delivery entered by mistake. Its goods come back out of stock and any payment made with it is reversed. The record stays, marked as voided.", label: "Void this delivery", danger: true, ask: { field: "reason", label: "Why?", placeholder: "Entered twice" } }}>Void</OpenEntry>
+        )}
+      </PageHeader>
+      <div className="grid items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <Card title="What came" flush>
+          <DataTable
+            label="Goods received"
+            rows={purchase.items}
+            columns={[
+              { header: "Product", cell: (row) => <Link href={`/inventory/${row.productId}`} className="font-medium hover:text-brand hover:underline">{row.name}</Link> },
+              { header: "Quantity", align: "right", cell: (row) => `${row.quantity} ${row.unit}` },
+              { header: "Cost of one", align: "right", cell: (row) => row.unitCost.display },
+              { header: "Total", align: "right", cell: (row) => <span className="font-semibold">{row.total.display}</span> },
+            ]}
+            mobile={(row) => (
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0"><span className="block font-medium">{row.name}</span><span className="block text-sm text-muted">{row.quantity} {row.unit} at {row.unitCost.display}</span></span>
+                <span className="figures shrink-0">{row.total.display}</span>
+              </div>
+            )}
+          />
+        </Card>
+        <Card title="Payment" action={live ? <Chip tone={purchase.owed.minor > 0 ? "warn" : "ok"}>{purchase.owed.minor > 0 ? "Money owed" : "Paid"}</Chip> : <Chip tone="danger">Voided</Chip>}>
+          <Facts
+            rows={[
+              { label: "Total", value: purchase.total.display },
+              { label: "Paid", value: purchase.paid.display },
+              { label: "Still owed", value: purchase.owed.display },
+              purchase.reference && { label: "Supplier's invoice", value: purchase.reference },
+              purchase.note && { label: "Note", value: purchase.note },
+              !live && { label: "Voided because", value: purchase.voidReason ?? "" },
+              { label: "Recorded by", value: purchase.recordedBy ?? "Someone" },
+            ]}
+          />
+        </Card>
+      </div>
+    </Page>
+  );
+}

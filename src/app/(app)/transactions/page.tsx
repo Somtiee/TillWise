@@ -1,134 +1,56 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { dayLabel } from "@/components/charts/format";
 import { OpenEntry } from "@/components/entry/open-entry";
-import { Icon } from "@/components/icons";
+import { type LedgerRow, LedgerTable } from "@/components/ledger-table";
 import { Page } from "@/components/shell/page";
 import { Card, PageHeader } from "@/components/ui/card";
-import { Figure } from "@/components/ui/figure";
-import { SegmentedLinks } from "@/components/ui/segmented";
-import { Chip, Empty } from "@/components/ui/states";
-import { DataTable } from "@/components/ui/table";
+import { Empty } from "@/components/ui/states";
+import { ExportLink, Pager, UrlFilters, UrlPeriod, UrlSelect } from "@/components/ui/url-filters";
 import { hasRole, today } from "@/core/context";
-import type { Money } from "@/core/money";
 import { runQuery } from "@/core/operations";
-import { listExpenses } from "@/modules/expenses";
-import { businessSummary } from "@/modules/insights";
-import { listSales } from "@/modules/sales";
+import { sentence } from "@/core/text";
+import { ENTRY_TYPES, listTransactions } from "@/modules/ledger";
+import { ENTRY_LABELS, ledgerFilters, pageOf } from "../../filters";
 import { pageCtx } from "../../page-context";
-import { monthOf } from "../../period";
+import { PERIODS } from "../../period";
 
 export const metadata: Metadata = { title: "Transactions" };
 
-interface Sale { id: string; number: number; date: string; customer: string | null; total: Money; status: "posted" | "voided" }
-interface Expense { id: string; date: string; category: string; description: string; amount: Money }
-interface Totals { salesCount: number; revenue: Money; expenses: Money }
-
-const LIMIT = 100;
-const words = (value: string) => value.replaceAll("_", " ");
+const FILTERS = ["q", "type", "status", "method", "period", "account"];
 
 export default async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   const ctx = await pageCtx();
-  const isManager = hasRole(ctx.role, "manager");
   const params = await searchParams;
-  const month = monthOf(typeof params.month === "string" ? params.month : undefined, today(ctx.business.timezone));
-  const view = params.view === "expenses" && isManager ? "expenses" : "sales";
-  const period = { from: month.from, to: month.to };
-  const href = (next: { view?: string; month?: string }) => `/transactions?${new URLSearchParams({ view, month: month.key, ...next })}`;
-
-  const [totals, sales, expenses] = await Promise.all([
-    isManager ? (runQuery(ctx, businessSummary, period) as Promise<Totals>) : null,
-    view === "sales" ? (runQuery(ctx, listSales, { ...period, includeVoided: true, limit: LIMIT }) as Promise<Sale[]>) : [],
-    view === "expenses" ? (runQuery(ctx, listExpenses, { ...period, limit: LIMIT }) as Promise<Expense[]>) : [],
-  ]);
-  const count = view === "sales" ? sales.length : expenses.length;
+  const { rows, total, page, pageSize } = (await runQuery(ctx, listTransactions, { ...ledgerFilters(params, ctx), page: pageOf(params.page) })) as unknown as { rows: LedgerRow[]; total: number; page: number; pageSize: number };
+  const active = FILTERS.filter((name) => params[name]).length;
+  const types = hasRole(ctx.role, "manager") ? ENTRY_TYPES : ENTRY_TYPES.slice(0, 4);
 
   return (
     <Page>
-      <PageHeader title="Transactions" note="Every sale and expense. A mistake is voided and recorded again, so the history stays complete.">
+      <PageHeader title="Transactions" note="Every sale, payment, expense and transfer. A mistake is voided and recorded again, so the history stays complete.">
         <OpenEntry entry={{ kind: "sale" }} variant="primary" icon="plus">Record sale</OpenEntry>
         <OpenEntry entry={{ kind: "expense" }}>Add expense</OpenEntry>
+        <ExportLink name="transactions" />
       </PageHeader>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        {isManager && (
-          <SegmentedLinks
-            label="Kind"
-            className="w-full sm:w-64"
-            options={[
-              { href: href({ view: "sales" }), label: "Sales", current: view === "sales" },
-              { href: href({ view: "expenses" }), label: "Expenses", current: view === "expenses" },
-            ]}
-          />
-        )}
-        <nav aria-label="Month" className="flex w-full items-center justify-between gap-1 sm:w-auto">
-          <Link href={href({ month: month.previous })} aria-label="Previous month" className="press flex size-11 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-ink"><Icon name="right" className="size-5 rotate-180" /></Link>
-          <span className="min-w-32 text-center font-semibold">{month.label}</span>
-          {month.next ? (
-            <Link href={href({ month: month.next })} aria-label="Next month" className="press flex size-11 items-center justify-center rounded-control text-muted hover:bg-sunken hover:text-ink"><Icon name="right" /></Link>
+      <UrlFilters search="Search transactions" count={active - (params.q ? 1 : 0)}>
+        <UrlPeriod options={[{ value: "all", label: "All dates" }, ...PERIODS]} fallback="all" today={today(ctx.business.timezone)} />
+        <UrlSelect name="type" label="Type" options={[{ value: "", label: "Every type" }, ...types.map((value) => ({ value, label: ENTRY_LABELS[value] }))]} />
+        <UrlSelect name="status" label="Status" options={[{ value: "", label: "Any status" }, { value: "recorded", label: "Recorded" }, { value: "owing", label: "Money still owed" }, { value: "voided", label: "Voided" }]} />
+        <UrlSelect name="method" label="Paid by" options={[{ value: "", label: "Any method" }, ...["cash", "transfer", "card", "other"].map((value) => ({ value, label: sentence(value) }))]} />
+        <UrlSelect name="sort" label="Sort" fallback="newest" options={[{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "largest", label: "Largest first" }, { value: "smallest", label: "Smallest first" }]} />
+      </UrlFilters>
+      <Card flush order={1}>
+        {rows.length === 0 ? (
+          active ? (
+            <Empty icon="search" title="Nothing matches these filters">Try other dates or another type.</Empty>
           ) : (
-            <span aria-hidden className="flex size-11 items-center justify-center text-line-strong opacity-50"><Icon name="right" /></span>
-          )}
-        </nav>
-      </div>
-      <Card flush order={1} key={`${view}${month.key}`}>
-        {totals && (
-          <div className="flex items-baseline justify-between gap-4 border-b border-line px-4 py-4 sm:px-5">
-            <span className="text-muted">{view === "sales" ? `Sales in ${month.label}` : `Expenses in ${month.label}`}</span>
-            <Figure value={(view === "sales" ? totals.revenue : totals.expenses).display} className="text-xl sm:text-2xl" />
-          </div>
-        )}
-        {count === 0 ? (
-          <Empty
-            icon={view === "sales" ? "transactions" : "out"}
-            title={`No ${view} in ${month.label}`}
-            action={<OpenEntry entry={{ kind: view === "sales" ? "sale" : "expense" }}>{view === "sales" ? "Record a sale" : "Add an expense"}</OpenEntry>}
-          />
-        ) : view === "sales" ? (
-          <DataTable
-            label="Sales"
-            rows={sales}
-            columns={[
-              { header: "Sale", cell: (row) => <span className="tabular-nums">{row.number}</span> },
-              { header: "Date", cell: (row) => dayLabel(row.date, true) },
-              { header: "Customer", cell: (row) => <span className="font-medium">{row.customer ?? "Walk-in"}</span> },
-              { header: "Status", cell: (row) => (row.status === "voided" ? <Chip tone="danger">Voided</Chip> : <Chip tone="ok" icon="check">Recorded</Chip>) },
-              { header: "Total", align: "right", cell: (row) => <span className={row.status === "voided" ? "text-muted line-through" : "font-semibold"}>{row.total.display}</span> },
-            ]}
-            mobile={(row) => (
-              <div className="flex items-center gap-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{row.customer ?? "Walk-in"}</span>
-                  <span className="block text-sm text-muted">Sale {row.number}, {dayLabel(row.date)}</span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className={`figures block ${row.status === "voided" ? "text-muted line-through" : ""}`}>{row.total.display}</span>
-                  {row.status === "voided" && <span className="text-sm text-danger">Voided</span>}
-                </span>
-              </div>
-            )}
-          />
+            <Empty icon="transactions" title="Nothing recorded yet" action={<OpenEntry entry={{ kind: "sale" }} variant="primary">Record the first sale</OpenEntry>}>
+              Each entry you make appears here with who made it and when.
+            </Empty>
+          )
         ) : (
-          <DataTable
-            label="Expenses"
-            rows={expenses}
-            columns={[
-              { header: "Date", cell: (row) => dayLabel(row.date, true) },
-              { header: "Description", cell: (row) => <span className="font-medium">{row.description}</span> },
-              { header: "Category", cell: (row) => <span className="capitalize">{words(row.category)}</span> },
-              { header: "Amount", align: "right", cell: (row) => <span className="font-semibold">{row.amount.display}</span> },
-            ]}
-            mobile={(row) => (
-              <div className="flex items-center gap-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{row.description}</span>
-                  <span className="block text-sm text-muted first-letter:uppercase">{words(row.category)}, {dayLabel(row.date)}</span>
-                </span>
-                <span className="figures shrink-0">{row.amount.display}</span>
-              </div>
-            )}
-          />
+          <LedgerTable rows={rows} />
         )}
-        {count === LIMIT && <p className="border-t border-line px-5 py-3 text-sm text-muted">Showing the latest {LIMIT}. The total above covers the whole month.</p>}
+        <Pager total={total} page={page} pageSize={pageSize} />
       </Card>
     </Page>
   );

@@ -1,10 +1,18 @@
 import { AppError } from "@/core/errors";
 import type { Command, Operation, Query } from "@/core/operations";
+import * as accounts from "./accounts";
 import * as customers from "./customers";
+import * as drafts from "./drafts";
 import * as expenses from "./expenses";
 import * as insights from "./insights";
 import * as inventory from "./inventory";
+import * as ledger from "./ledger";
+import * as payments from "./payments";
+import * as purchases from "./purchases";
+import * as returns from "./returns";
 import * as sales from "./sales";
+import * as suppliers from "./suppliers";
+import * as taxes from "./taxes";
 
 /** Order is part of the copilot's cached prompt prefix: append, don't reorder. */
 export const operations: readonly Operation[] = [
@@ -24,6 +32,46 @@ export const operations: readonly Operation[] = [
   insights.listApprovals,
   insights.listActivity,
   insights.dailyTotals,
+  sales.getSale,
+  payments.recordSalePayment,
+  returns.returnSale,
+  returns.voidReturn,
+  payments.voidPayment,
+  ledger.listTransactions,
+  inventory.getProduct,
+  inventory.updateProduct,
+  inventory.updateProducts,
+  inventory.listProductCategories,
+  inventory.saveProductCategory,
+  inventory.listStockMovements,
+  inventory.stockOverview,
+  inventory.recordStockLoss,
+  inventory.reverseStockLoss,
+  purchases.receiveStock,
+  purchases.voidPurchase,
+  suppliers.listSuppliers,
+  suppliers.createSupplier,
+  suppliers.listPurchases,
+  suppliers.getPurchase,
+  payments.paySupplier,
+  accounts.listAccounts,
+  accounts.createAccount,
+  accounts.updateAccount,
+  accounts.transferMoney,
+  accounts.voidTransfer,
+  expenses.listExpenseCategories,
+  taxes.listTaxRates,
+  // For screens only. The copilot does not see these.
+  inventory.productCatalogue,
+  inventory.setProductImage,
+  drafts.listSaleDrafts,
+  drafts.saveSaleDraft,
+  drafts.discardSaleDraft,
+  ledger.getTransaction,
+  expenses.createExpenseCategory,
+  expenses.updateExpenseCategory,
+  taxes.createTaxRate,
+  taxes.updateTaxRate,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

@@ -17,9 +17,11 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Postgres: schema, isolation, approvals, audit | Working, covered by tests |
 | Copilot loop, tools, streaming | Tested against a stand-in server only. No real Claude call yet |
 | Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
-| Interface: shell, overview, sales, expenses, stock, customers | Working on real records, checked from 360px to 1920px |
-| Suppliers, Documents and Reports pages | Labelled sample data only. No module behind them yet |
-| Public page | Live. Illustrations are labelled sample data; paperwork, reports and suppliers are marked "Coming next" |
+| Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
+| Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
+| Documents page | Labelled sample data only. No module behind it yet |
+| Reports page | Month totals are real. Generated reports are labelled sample data |
+| Public page | Live. Illustrations are labelled sample data; paperwork and reports are marked "Coming next" |
 | Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. No connector attached yet. Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-out fixed the same day, checked against a stand-in |
 | Box, Pinecone, Deepgram | Not started |
@@ -39,8 +41,8 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | 03 Copilot | Screen built and tested against a stand-in. Left: a real conversation on the Sprite, saved chats, business memory | Main prize |
 | 04 Document vault | Upload to Box, extract text, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
-| 06 Entry screens | Recording works. Left: voiding from the screen, record details, more than 100 rows | |
-| 07 Suppliers | Purchases, receiving stock, quotation comparison | |
+| 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |
+| 07 Suppliers | ~~Deliveries, payments, what is owed~~. Left: quotation comparison | |
 | 08 Reports and briefings | Monthly report filed to Box, scheduled morning briefing | Box |
 | 09 Submission | Demo data, video, description, final security review | |
 

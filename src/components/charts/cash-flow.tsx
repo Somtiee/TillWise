@@ -17,12 +17,13 @@ const RANGES = [
   { value: "90", label: "90 days" },
 ] as const;
 
-/** Money in rises from the line and money out hangs below it, on one shared scale. */
-export function CashFlow({ days, currency }: { days: Day[]; currency: string }) {
+/** Money in rises from the line and money out hangs below it, on one shared scale. With `period` it shows every day it is given. */
+export function CashFlow({ days, currency, period }: { days: Day[]; currency: string; period?: string }) {
   const [range, setRange] = useState<(typeof RANGES)[number]["value"]>("30");
   const [table, setTable] = useState(false);
   const [active, setActive] = useState<number | null>(null);
-  const shown = days.slice(-Number(range));
+  const shown = period ? days : days.slice(-Number(range));
+  const span = period ?? `the last ${range} days`;
   const top = roundUp(Math.max(...shown.map((day) => day.cashIn.minor)));
   const low = roundUp(Math.max(...shown.map((day) => day.cashOut.minor)));
   // A side with little on it still gets room to be seen, without changing the shared scale.
@@ -49,7 +50,7 @@ export function CashFlow({ days, currency }: { days: Day[]; currency: string }) 
           <li className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[3px] bg-out" />Money out</li>
         </ul>
         <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
-          <Segmented label="Period" options={RANGES} value={range} onChange={(next) => { setRange(next); setActive(null); }} className="flex-1 sm:flex-none" />
+          {!period && <Segmented label="Period" options={RANGES} value={range} onChange={(next) => { setRange(next); setActive(null); }} className="flex-1 sm:flex-none" />}
           <IconButton name={table ? "chart" : "table"} label={table ? "Show as a chart" : "Show as a table"} onClick={() => setTable(!table)} />
         </div>
       </div>
@@ -86,7 +87,7 @@ export function CashFlow({ days, currency }: { days: Day[]; currency: string }) 
             <div
               role="img"
               tabIndex={0}
-              aria-label={`Money in and out for the last ${range} days. Use the arrow keys to read each day, or show it as a table.`}
+              aria-label={`Money in and out for ${span}. Use the arrow keys to read each day, or show it as a table.`}
               onKeyDown={onKey}
               onBlur={() => setActive(null)}
               onPointerLeave={() => setActive(null)}
@@ -108,7 +109,7 @@ export function CashFlow({ days, currency }: { days: Day[]; currency: string }) 
                 ))}
               </div>
               <span aria-hidden className="absolute inset-x-0 h-px bg-line-strong" style={{ top: `${zero}%` }} />
-              {top + low === 0 && <p className="absolute inset-x-0 top-1/2 -translate-y-9 text-center text-muted">No money moved in these {range} days.</p>}
+              {top + low === 0 && <p className="absolute inset-x-0 top-1/2 -translate-y-9 text-center text-muted">No money moved in {span}.</p>}
               {day && (
                 <div
                   role="status"

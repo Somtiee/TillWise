@@ -39,7 +39,7 @@ Postgres later without code changes.
 |---|---|
 | `src/db` | Schema, pool, `withTenant` (the only route to the database) |
 | `src/core` | Money, context, errors, and the operations engine |
-| `src/modules` | Business logic, one file per area, collected in `registry.ts` |
+| `src/modules` | Business logic, one file per area, collected in `registry.ts`. What each figure means: [ACCOUNTING.md](ACCOUNTING.md) |
 | `src/agent` | Copilot: prompt, tools, turn loop, figure check |
 | `src/integrations` | Partner services, through the connector gateway |
 | `src/auth` | WorkOS AuthKit adapter and session → `Ctx`. The only place identity enters. See [AUTH.md](AUTH.md) |
@@ -63,7 +63,8 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
    | Copilot, money or stock | requester confirms | owner approves |
    | Copilot, other (e.g. add a customer) | runs | owner approves |
 
-   Sensitive means: voids, discounts, changed prices, stock corrections, and expenses over the business's limit.
+   Sensitive means: voids, returns, discounts, changed prices or costs, stock corrections and write-offs, selling below zero stock,
+   opening balances, and spending over the business's limit.
 5. **Run and audit** in one transaction. An approval runs exactly the stored, resolved input, once, under a row lock. If
    it no longer fits (stock has gone), it fails and stays pending.
 
@@ -78,6 +79,10 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
 | `POST /api/workspace` | `{ businessId }`. Switches between the signed-in person's own businesses |
 | `GET /api/health` | Database check |
 
+| `GET /api/export/:name` | `products`, `stock-movements` or `transactions` as CSV, with the same filters as the page |
+| `GET /api/products/images/:id` | A product picture, for members of its business |
+| `POST /api/workspace/demo` | Opens the signed-in person's demo shop, creating it the first time |
+
 Success is `{ data }`, failure is `{ error: { code, message } }`. Document upload and the WorkOS callback will be their own
 routes, because they carry files and redirects.
 
@@ -86,10 +91,14 @@ routes, because they carry files and redirects.
 Everything below `businesses` carries `business_id`.
 
 - **Identity**: `users` ⟷ `memberships` (role) ⟷ `businesses` (currency, timezone, approval limit, WorkOS organisation id)
-- **Catalogue and stock**: `products` ← `stock_movements`. Stock on hand is the sum of movements, never a stored number.
-- **Sales**: `customers` ← `sales` ← `sale_items` (price, cost and name copied at the time of sale)
-- **Money**: `payments` (in from customers, out to suppliers), `expenses`. A customer's balance is posted sales minus
-  posted payments.
+- **Catalogue and stock**: `product_categories` ← `products` ← `stock_movements`, `product_images`. Stock on hand is the sum of
+  movements, never a stored number. `src/modules/stock.ts` is the only code that writes movements.
+- **Sales**: `customers` ← `sales` ← `sale_items` (price, cost and name copied at the time of sale); `sale_returns` ←
+  `sale_return_items`; `tax_rates`; `sale_drafts`, which touch neither stock nor money
+- **Money**: `accounts` ← `payments` (in from customers, out to suppliers, refunds), `expenses`, `account_transfers`.
+  `payment_allocations` ties each payment to the sales or bills it settles.
+- **Balances are views** (`sale_balances`, `purchase_balances`, `customer_balances`, `supplier_balances`, `account_balances`), so no
+  stored balance can drift from the records. They run with `security_invoker`, so row-level security applies to them.
 - **Purchasing**: `suppliers` ← `quotations` ← `quotation_items`; `suppliers` ← `purchases` ← `purchase_items`
 - **Documents**: `documents` (metadata and Box file id) ← `document_chunks` (extracted text, same id as the Pinecone
   vector); `reports` (figures frozen when generated)
@@ -110,8 +119,7 @@ Corrections void the original, with who, when and why, and record a new row.
   money without a person.
 - Model and effort are set by `COPILOT_MODEL` (default `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
 
-Planned tools, by module: `list_suppliers`, `record_purchase`, `receive_purchase`, `compare_quotations`,
-`search_documents`, `generate_report`, `remember`, `forget`.
+Planned tools, by module: `compare_quotations`, `search_documents`, `generate_report`, `remember`, `forget`.
 
 ## Security and tenant isolation
 

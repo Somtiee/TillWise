@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { auditEvents, businesses, memberships, users } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { Business, Role } from "@/core/context";
+import { addDefaults } from "./defaults";
 
 const businessFields = {
   id: businesses.id,
@@ -15,6 +16,7 @@ const businessFields = {
   logoUrl: businesses.logoUrl,
   preferences: businesses.preferences,
   expenseApprovalMinor: businesses.expenseApprovalMinor,
+  isDemo: businesses.isDemo,
 };
 
 export interface NewBusinessInput {
@@ -28,6 +30,7 @@ export interface NewBusinessInput {
   preferences?: Record<string, unknown>;
   expenseApprovalMinor?: number;
   workosOrganizationId?: string;
+  isDemo?: boolean;
 }
 
 export async function createBusiness(userId: string, input: NewBusinessInput): Promise<Business> {
@@ -47,9 +50,11 @@ export async function createBusiness(userId: string, input: NewBusinessInput): P
         preferences: input.preferences ?? {},
         expenseApprovalMinor: input.expenseApprovalMinor ?? 0,
         workosOrganizationId: input.workosOrganizationId,
+        isDemo: input.isDemo ?? false,
       })
       .returning(businessFields);
     await tx.insert(memberships).values({ businessId: id, userId, role: "owner" });
+    await addDefaults(tx, id);
     await tx.insert(auditEvents).values({
       businessId: id,
       actor: "user",

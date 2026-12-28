@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { type Entry, useUi } from "@/components/shell/ui-state";
-import { CountForm, CustomerForm, ExpenseForm, PaymentForm, ProductForm } from "./forms";
+import { AccountForm, ConfirmForm, CountForm, ExpenseForm, LossForm, PaymentForm, PersonForm, TransferForm } from "./forms";
+import { ProductForm } from "./product-form";
+import { ReceiveForm } from "./receive-form";
+import { ReturnForm } from "./return-form";
 import { SaleForm } from "./sale-form";
 
 /** Renders whichever entry sheet is open. The last one stays mounted so it can animate out. */
@@ -12,18 +15,34 @@ export function EntryHost() {
   if (entry && entry !== shown?.entry) setShown({ entry, id: (shown?.id ?? 0) + 1 });
   if (!shown) return null;
   const props = { open: entry !== null, close: () => openEntry(null) };
-  switch (shown.entry.kind) {
+  const { id: key, entry: item } = shown;
+  switch (item.kind) {
     case "sale":
-      return <SaleForm key={shown.id} {...props} />;
+      return <SaleForm key={key} {...props} />;
     case "expense":
-      return <ExpenseForm key={shown.id} {...props} />;
+      return <ExpenseForm key={key} {...props} />;
     case "customer":
-      return <CustomerForm key={shown.id} {...props} />;
+    case "supplier":
+      return <PersonForm key={key} kind={item.kind} {...props} />;
     case "product":
-      return <ProductForm key={shown.id} {...props} />;
+      return <ProductForm key={key} product={item.product} {...props} />;
     case "payment":
-      return <PaymentForm key={shown.id} customer={shown.entry.customer} {...props} />;
+    case "sale_payment":
+    case "pay_supplier":
+      return <PaymentForm key={key} entry={item} {...props} />;
+    case "return":
+      return <ReturnForm key={key} saleId={item.saleId} {...props} />;
+    case "receive":
+      return <ReceiveForm key={key} product={item.product} {...props} />;
     case "count":
-      return <CountForm key={shown.id} product={shown.entry.product} {...props} />;
+      return <CountForm key={key} product={item.product} {...props} />;
+    case "loss":
+      return <LossForm key={key} product={item.product} {...props} />;
+    case "transfer":
+      return <TransferForm key={key} {...props} />;
+    case "account":
+      return <AccountForm key={key} account={item.account} {...props} />;
+    case "confirm":
+      return <ConfirmForm key={key} entry={item} {...props} />;
   }
 }

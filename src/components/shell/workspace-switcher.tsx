@@ -3,15 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { switchBusiness } from "@/client/api";
+import { openDemo, switchBusiness } from "@/client/api";
 import { Mark } from "@/components/brand";
 import { Icon } from "@/components/icons";
-import { Menu, MenuItem, MenuLabel } from "@/components/ui/menu";
+import { Chip } from "@/components/ui/states";
+import { Menu, MenuItem, MenuLabel, MenuLine } from "@/components/ui/menu";
 
 export interface Workspace {
   id: string;
   name: string;
   role: string;
+  isDemo: boolean;
 }
 
 export const initials = (name: string) =>
@@ -31,11 +33,12 @@ export function WorkspaceSwitcher({ current, workspaces, collapsed = false }: { 
   const [sending, setSending] = useState(false);
   const busy = sending || refreshing;
 
-  async function choose(id: string) {
-    if (id === current.id) return;
+  const choose = (id: string) => id !== current.id && move(() => switchBusiness(id));
+
+  async function move(send: () => Promise<{ name: string }>) {
     setSending(true);
     try {
-      const { name } = await switchBusiness(id);
+      const { name } = await send();
       startRefresh(() => router.refresh());
       toast.success(`Now working in ${name}`);
     } catch (error) {
@@ -58,7 +61,7 @@ export function WorkspaceSwitcher({ current, workspaces, collapsed = false }: { 
           <Badge name={current.name} busy={busy} />
           <span className={`min-w-0 flex-1 transition-opacity duration-200 ${collapsed ? "opacity-0" : ""}`}>
             <span className="block truncate text-sm font-semibold">{current.name}</span>
-            <span className="block text-xs text-muted capitalize">{current.role}</span>
+            <span className="block text-xs text-muted capitalize">{current.isDemo ? "Demo shop" : current.role}</span>
           </span>
           {!collapsed && <Icon name="switch" className="size-4 text-muted" />}
         </button>
@@ -69,9 +72,19 @@ export function WorkspaceSwitcher({ current, workspaces, collapsed = false }: { 
         <MenuItem key={workspace.id} onSelect={() => choose(workspace.id)}>
           <Badge name={workspace.name} />
           <span className="min-w-0 flex-1 truncate font-medium">{workspace.name}</span>
+          {workspace.isDemo && <Chip tone="warn">Demo</Chip>}
           {workspace.id === current.id && <Icon name="check" className="size-4 text-brand" />}
         </MenuItem>
       ))}
+      {!workspaces.some((workspace) => workspace.isDemo) && (
+        <>
+          <MenuLine />
+          <MenuItem onSelect={() => { toast("Setting up a demo shop", { description: "Ten weeks of invented trading. This takes a few seconds." }); move(openDemo); }}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warn-soft text-warn"><Icon name="box" className="size-4" /></span>
+            <span className="min-w-0"><span className="block font-medium">Try a demo shop</span><span className="block text-sm text-muted">Invented records, kept apart from yours</span></span>
+          </MenuItem>
+        </>
+      )}
     </Menu>
   );
 }
