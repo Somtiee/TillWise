@@ -22,8 +22,8 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Documents page | Labelled sample data only. No module behind it yet |
 | Reports page | Month totals are real. Generated reports are labelled sample data |
 | Public page | Live. Illustrations are labelled sample data; paperwork and reports are marked "Coming next" |
-| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. No connector attached yet. Restart after idling not tested |
-| WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-out fixed the same day, checked against a stand-in |
+| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. No connector attached yet. Restart after idling not tested |
+| WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
 | Box, Pinecone, Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)
