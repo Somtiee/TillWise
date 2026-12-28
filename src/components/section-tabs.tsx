@@ -13,7 +13,7 @@ export const FinanceTabs = ({ current }: { current: "overview" | "expenses" | "a
 export const SupplierTabs = ({ current }: { current: "directory" | "orders" | "quotations" | "payables" }) =>
   tabs("Suppliers", [
     { key: "directory", href: "/suppliers", label: "Directory" },
-    { key: "orders", href: "/suppliers/orders", label: "Purchase orders" },
+    { key: "orders", href: "/suppliers/orders", label: "Orders" },
     { key: "quotations", href: "/suppliers/quotations", label: "Quotations" },
     { key: "payables", href: "/suppliers/payables", label: "Payables" },
   ], current);

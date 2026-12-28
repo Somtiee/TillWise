@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { customers, purchaseOrders, purchases, reminders, saleReturns, sales, suppliers } from "@/db/schema";
-import { dateInput, resolveDate, today, type TxCtx } from "@/core/context";
+import { customers, reminders, suppliers } from "@/db/schema";
+import { dateInput, today } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { idInput, limitInput, noteInput } from "./shared";
@@ -12,7 +12,9 @@ export const listReminders = defineQuery({
   name: "list_reminders",
   description: "Reminders and follow-ups, soonest first. Only open ones by default.",
   input: z.object({
-    openOnly: z.boolean().default(true),
+    show: z.enum(["open", "done", "all"]).default("open"),
+    customerId: idInput.optional(),
+    supplierId: idInput.optional(),
     kind: kinds.optional(),
     limit: limitInput,
   }),
@@ -29,11 +31,13 @@ export const listReminders = defineQuery({
       .leftJoin(suppliers, eq(suppliers.id, reminders.supplierId))
       .where(
         and(
-          input.openOnly ? isNull(reminders.doneAt) : undefined,
+          input.show === "open" ? isNull(reminders.doneAt) : input.show === "done" ? isNotNull(reminders.doneAt) : undefined,
+          input.customerId ? eq(reminders.customerId, input.customerId) : undefined,
+          input.supplierId ? eq(reminders.supplierId, input.supplierId) : undefined,
           input.kind ? eq(reminders.kind, input.kind) : undefined,
         ),
       )
-      .orderBy(asc(reminders.dueOn), desc(reminders.createdAt))
+      .orderBy(input.show === "done" ? desc(reminders.doneAt) : asc(reminders.dueOn), desc(reminders.createdAt))
       .limit(input.limit);
     const now = today(ctx.business.timezone);
     return rows.map(({ r, customer, supplier }) => ({
@@ -50,7 +54,7 @@ export const listReminders = defineQuery({
       purchaseId: r.purchaseId,
       orderId: r.orderId,
       done: Boolean(r.doneAt),
-      doneAt: r.doneAt,
+      doneOn: r.doneAt && today(ctx.business.timezone, r.doneAt),
     }));
   },
 });

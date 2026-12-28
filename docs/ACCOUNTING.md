@@ -52,6 +52,20 @@ Cash counts money on the day it moves, whatever it was for.
 - A refund is only what was paid beyond what the sale is still worth, so returning unpaid goods lowers the debt instead of paying out cash.
 - The totals for customers and suppliers add up debts only. One customer's credit never hides what another owes.
 
+Buying has four separate records, and only two of them change a figure:
+
+| Step | Stock | Owed to the supplier | Expense |
+|---|---|---|---|
+| Purchase order, drafted, approved or sent | no change | no change | none |
+| Goods received | up by what was counted in | up by their value | none, the cost waits in stock until sold |
+| Supplier's invoice | no change | no change, it is the paper for goods already owed | none |
+| Payment to the supplier | no change | down | none, only cash moves |
+
+- An invoice that asks for a different total is pointed out, not accepted. What is owed stays the value of the goods received.
+- A delivery fee on an order is not stock and is not owed. It becomes an expense when it is recorded as one.
+- A customer's sale is late once their payment terms have passed. A bill is late after its due date, or its delivery date when it has none.
+  Days are counted in the business's own timezone.
+
 ## Mistakes
 
 A posted record is never edited or deleted. Voiding it takes it out of every total, on the date it was first recorded, and keeps the record with

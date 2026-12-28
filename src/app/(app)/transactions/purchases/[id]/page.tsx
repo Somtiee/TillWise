@@ -20,7 +20,10 @@ interface Purchase {
   date: string;
   recordedBy: string | null;
   supplier: { id: string; name: string } | null;
+  order: { id: string; number: number } | null;
   reference: string | null;
+  invoice: { total: Money; invoicedOn: string | null; differsBy: Money | null } | null;
+  dueOn: string | null;
   note: string | null;
   status: string;
   voidReason: string | null;
@@ -39,6 +42,7 @@ export default async function PurchasePage({ params }: PageProps<"/transactions/
       <Back href="/suppliers">Suppliers</Back>
       <PageHeader title={`Delivery ${purchase.number}`} note={`${purchase.supplier?.name ?? "No supplier recorded"}, ${fullDate(purchase.date)}`}>
         {live && purchase.owed.minor > 0 && purchase.supplier && <OpenEntry variant="primary" entry={{ kind: "pay_supplier", supplier: { id: purchase.supplier.id, name: purchase.supplier.name, owed: purchase.owed.display } }}>Pay supplier</OpenEntry>}
+        {live && <OpenEntry icon="documents" entry={{ kind: "supplier_invoice", purchase: { id: purchase.id, number: purchase.number, reference: purchase.reference, dueOn: purchase.dueOn, totalMinor: purchase.total.minor } }}>{purchase.invoice ? "Edit invoice" : "Record invoice"}</OpenEntry>}
         {live && (
           <OpenEntry variant="ghost" entry={{ kind: "confirm", command: "void_purchase", input: { purchaseId: purchase.id }, title: `Void delivery ${purchase.number}?`, note: "For a delivery entered by mistake. Its goods come back out of stock and any payment made with it is reversed. The record stays, marked as voided.", label: "Void this delivery", danger: true, ask: { field: "reason", label: "Why?", placeholder: "Entered twice" } }}>Void</OpenEntry>
         )}
@@ -68,7 +72,11 @@ export default async function PurchasePage({ params }: PageProps<"/transactions/
               { label: "Total", value: purchase.total.display },
               { label: "Paid", value: purchase.paid.display },
               { label: "Still owed", value: purchase.owed.display },
-              purchase.reference && { label: "Supplier's invoice", value: purchase.reference },
+              purchase.order && { label: "Ordered on", value: `PO #${purchase.order.number}`, href: `/suppliers/orders/${purchase.order.id}` },
+              { label: "Supplier's invoice", value: purchase.reference ?? "Not recorded" },
+              purchase.invoice?.invoicedOn && { label: "Invoice date", value: fullDate(purchase.invoice.invoicedOn) },
+              purchase.invoice?.differsBy && { label: "Invoice total", value: `${purchase.invoice.total.display}, not the value received` },
+              purchase.dueOn && { label: "Pay it by", value: fullDate(purchase.dueOn) },
               purchase.note && { label: "Note", value: purchase.note },
               !live && { label: "Voided because", value: purchase.voidReason ?? "" },
               { label: "Recorded by", value: purchase.recordedBy ?? "Someone" },

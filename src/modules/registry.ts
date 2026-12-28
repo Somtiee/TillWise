@@ -1,6 +1,7 @@
 import { AppError } from "@/core/errors";
 import type { Command, Operation, Query } from "@/core/operations";
 import * as accounts from "./accounts";
+import * as attention from "./attention";
 import * as customers from "./customers";
 import * as drafts from "./drafts";
 import * as expenses from "./expenses";
@@ -16,6 +17,7 @@ import * as returns from "./returns";
 import * as sales from "./sales";
 import * as suppliers from "./suppliers";
 import * as taxes from "./taxes";
+import * as timeline from "./timeline";
 
 /** Order is part of the copilot's cached prompt prefix: append, don't reorder. */
 export const operations: readonly Operation[] = [
@@ -95,6 +97,14 @@ export const operations: readonly Operation[] = [
   reminders.createReminder,
   reminders.completeReminder,
   reminders.deleteReminder,
+  customers.customerDebts,
+  suppliers.supplierPayables,
+  purchases.recordSupplierInvoice,
+  customers.listCustomerCases,
+  customers.recordCustomerCase,
+  customers.resolveCustomerCase,
+  attention.needsAttention,
+  timeline.supplierTimeline,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

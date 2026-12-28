@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { type Entry, useUi } from "@/components/shell/ui-state";
-import { AccountForm, ConfirmForm, CountForm, EditCustomerForm, EditSupplierForm, ExpenseForm, LossForm, PaymentForm, PersonForm, ReminderForm, TransferForm } from "./forms";
-import { OrderForm, ReceiveOrderForm } from "./order-form";
+import { AccountForm, CaseForm, ConfirmForm, CountForm, EditCustomerForm, EditSupplierForm, ExpenseForm, LossForm, PaymentForm, PersonForm, ReminderForm, TransferForm } from "./forms";
+import { InvoiceForm, OrderForm, ReceiveOrderForm } from "./order-form";
 import { ProductForm } from "./product-form";
 import { QuotationForm } from "./quotation-form";
 import { ReceiveForm } from "./receive-form";
@@ -20,7 +20,7 @@ export function EntryHost() {
   const { id: key, entry: item } = shown;
   switch (item.kind) {
     case "sale":
-      return <SaleForm key={key} {...props} />;
+      return <SaleForm key={key} customer={item.customer} {...props} />;
     case "expense":
       return <ExpenseForm key={key} {...props} />;
     case "customer":
@@ -51,11 +51,15 @@ export function EntryHost() {
     case "edit_supplier":
       return <EditSupplierForm key={key} supplier={item.supplier} {...props} />;
     case "quotation":
-      return <QuotationForm key={key} supplier={item.supplier} {...props} />;
+      return <QuotationForm key={key} entry={item} {...props} />;
     case "order":
-      return <OrderForm key={key} supplier={item.supplier} quotationId={item.quotationId} prefill={item.prefill} {...props} />;
+      return <OrderForm key={key} entry={item} {...props} />;
     case "receive_order":
       return <ReceiveOrderForm key={key} entry={item} {...props} />;
+    case "supplier_invoice":
+      return <InvoiceForm key={key} purchase={item.purchase} {...props} />;
+    case "customer_case":
+      return <CaseForm key={key} customer={item.customer} {...props} />;
     case "reminder":
       return <ReminderForm key={key} prefill={item.prefill} {...props} />;
   }

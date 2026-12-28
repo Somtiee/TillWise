@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Menu, MenuItem, MenuLine } from "@/components/ui/menu";
 import { ThemeControl } from "./theme";
-import { initials } from "./workspace-switcher";
+import { initials } from "@/core/text";
 
 export interface Profile {
   name: string | null;

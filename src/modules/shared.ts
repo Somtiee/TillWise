@@ -44,3 +44,34 @@ export async function nextNumber(ctx: TxCtx, name: string): Promise<number> {
     .returning({ value: counters.value });
   return row!.value;
 }
+
+export const AGE_BUCKETS = ["current", "1-30", "31-60", "61-90", "over-90"] as const;
+export type AgeBucket = (typeof AGE_BUCKETS)[number];
+
+const DAY_MS = 86_400_000;
+export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+export const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY_MS).toISOString().slice(0, 10);
+
+const bucketOf = (late: number): AgeBucket => (late <= 0 ? "current" : late <= 30 ? "1-30" : late <= 60 ? "31-60" : late <= 90 ? "61-90" : "over-90");
+
+/** Sorts what is owed by how late it is, by the business's own calendar. The buckets always add up to the total. */
+export function age<T extends { owedMinor: number; dueOn: string }>(ctx: Ctx, rows: readonly T[], now: string) {
+  const buckets = Object.fromEntries(AGE_BUCKETS.map((bucket) => [bucket, 0])) as Record<AgeBucket, number>;
+  const aged = rows.map(({ owedMinor, ...row }) => {
+    const daysLate = Math.max(0, daysBetween(row.dueOn, now));
+    const bucket = bucketOf(daysLate);
+    buckets[bucket] = safeInteger(buckets[bucket] + owedMinor);
+    return { ...row, daysLate, bucket, owed: cash(ctx, owedMinor) };
+  });
+  const total = safeInteger(rows.reduce((sum, row) => sum + row.owedMinor, 0));
+  return {
+    total: cash(ctx, total),
+    overdue: cash(ctx, total - buckets.current),
+    buckets: AGE_BUCKETS.map((bucket) => ({ bucket, total: cash(ctx, buckets[bucket]) })),
+    rows: aged.sort((a, b) => b.daysLate - a.daysLate || b.owed.minor - a.owed.minor),
+  };
+}
+
+/** Fields someone cleared on a form become empty in the record. Fields left out stay as they are. */
+export const emptyToNull = (fields: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value === "" ? null : value]));

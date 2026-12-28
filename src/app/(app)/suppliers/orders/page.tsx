@@ -3,9 +3,10 @@ import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
 import { OpenEntry } from "@/components/entry/open-entry";
 import { Page } from "@/components/shell/page";
+import { OrderStatus } from "@/components/procurement";
 import { SupplierTabs } from "@/components/section-tabs";
 import { Card, PageHeader } from "@/components/ui/card";
-import { Chip, Empty } from "@/components/ui/states";
+import { Empty } from "@/components/ui/states";
 import { DataTable } from "@/components/ui/table";
 import type { Money } from "@/core/money";
 import { runQuery } from "@/core/operations";
@@ -46,23 +47,13 @@ export default async function OrdersPage() {
           )}
         </Card>
         {settled.length > 0 && (
-          <Card title={`Closed (${settled.length})`} flush order={2}>
+          <Card title={`Finished (${settled.length})`} flush order={2}>
             <Table rows={settled} />
           </Card>
         )}
       </div>
     </Page>
   );
-}
-
-function Status({ status, percent }: { status: string; percent: number }) {
-  if (status === "voided") return <Chip tone="danger">Voided</Chip>;
-  if (status === "received") return <Chip tone="ok">Received</Chip>;
-  if (status === "partial") return <Chip tone="brand">{percent}% received</Chip>;
-  if (status === "sent") return <Chip tone="brand">Sent</Chip>;
-  if (status === "approved") return <Chip tone="brand">Released</Chip>;
-  if (status === "closed") return <Chip tone="neutral">Closed</Chip>;
-  return <Chip tone="neutral">Draft</Chip>;
 }
 
 function Table({ rows }: { rows: Order[] }) {
@@ -75,7 +66,7 @@ function Table({ rows }: { rows: Order[] }) {
         { header: "Supplier", grow: true, cell: (row) => <Link href={`/suppliers/${row.supplier.id}`} className="hover:text-brand hover:underline">{row.supplier.name}</Link> },
         { header: "Ordered", cell: (row) => fullDate(row.orderedOn) },
         { header: "Expected", cell: (row) => row.expectedOn ? fullDate(row.expectedOn) : "—" },
-        { header: "Status", cell: (row) => <Status status={row.status} percent={row.percentReceived} /> },
+        { header: "Status", cell: (row) => <OrderStatus status={row.status} percent={row.percentReceived} /> },
         { header: "Total", align: "right", cell: (row) => <span className="font-semibold tabular-nums">{row.total.display}</span> },
       ]}
       mobile={(row) => (
@@ -86,7 +77,7 @@ function Table({ rows }: { rows: Order[] }) {
           </div>
           <div className="flex items-baseline justify-between gap-2 text-sm text-muted">
             <span>Ordered {fullDate(row.orderedOn)}</span>
-            <Status status={row.status} percent={row.percentReceived} />
+            <OrderStatus status={row.status} percent={row.percentReceived} />
           </div>
         </Link>
       )}

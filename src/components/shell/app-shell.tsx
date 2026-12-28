@@ -15,6 +15,7 @@ import { Icon } from "@/components/icons";
 import { Button, IconButton } from "@/components/ui/button";
 import { CommandMenu } from "./command-menu";
 import { NavDrawer, QuickActions, TabBar } from "./mobile-nav";
+import type { AttentionItem } from "@/components/attention";
 import { type LowStock, Notifications } from "./notifications";
 import { SIDEBAR_COOKIE, type Theme } from "./preferences";
 import { type Profile, ProfileMenu } from "./profile-menu";
@@ -30,6 +31,7 @@ interface ShellProps {
   workspaces: Workspace[];
   approvals: ApprovalItem[];
   lowStock: LowStock[];
+  attention: AttentionItem[];
   theme: Theme;
   sidebarClosed: boolean;
   children: ReactNode;
@@ -52,7 +54,7 @@ export function AppShell(props: ShellProps) {
   );
 }
 
-function Frame({ session, profile, current, workspaces, approvals, lowStock, sidebarClosed, children }: ShellProps) {
+function Frame({ session, profile, current, workspaces, approvals, lowStock, attention, sidebarClosed, children }: ShellProps) {
   const { layer, setLayer } = useUi();
   const { theme } = useTheme();
   const path = usePathname();
@@ -91,7 +93,7 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, sid
             </button>
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <IconButton name="search" label="Search" onClick={() => setLayer("search")} className="sm:hidden" />
-              <Notifications approvals={approvals} lowStock={lowStock} isOwner={session.isOwner} />
+              <Notifications approvals={approvals} lowStock={lowStock} attention={attention} isOwner={session.isOwner} />
               {!onCopilotPage && (
                 <span className="hidden sm:contents">
                   <Button aria-expanded={panelOpen} onClick={() => setLayer(panelOpen ? null : "copilot")} className="h-10! border-brand! text-brand">

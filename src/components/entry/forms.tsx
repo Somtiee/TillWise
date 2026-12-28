@@ -254,11 +254,11 @@ export function EditCustomerForm({ customer, ...props }: EntryProps & { customer
       onSubmit={() => submit({
         customerId: customer.id,
         name: name !== customer.name ? name : undefined,
-        phone: phone !== (customer.phone ?? "") ? (phone || undefined) : undefined,
+        phone: phone !== (customer.phone ?? "") ? phone : undefined,
         email: email !== (customer.email ?? "") ? email : undefined,
-        contactPerson: contactPerson !== (customer.contactPerson ?? "") ? (contactPerson || undefined) : undefined,
-        address: address !== (customer.address ?? "") ? (address || undefined) : undefined,
-        category: category !== (customer.category ?? "") ? (category || undefined) : undefined,
+        contactPerson: contactPerson !== (customer.contactPerson ?? "") ? contactPerson : undefined,
+        address: address !== (customer.address ?? "") ? address : undefined,
+        category: category !== (customer.category ?? "") ? category : undefined,
         tags: tags.join(",") !== (customer.tags ?? []).join(",") ? tags : undefined,
         termsDays: Number(termsDays) !== (customer.termsDays ?? 0) ? Number(termsDays) : undefined,
         status: status !== (customer.status ?? "active") ? status : undefined,
@@ -299,12 +299,12 @@ export function EditSupplierForm({ supplier, ...props }: EntryProps & { supplier
       onSubmit={() => submit({
         supplierId: supplier.id,
         name: name !== supplier.name ? name : undefined,
-        phone: phone !== (supplier.phone ?? "") ? (phone || undefined) : undefined,
+        phone: phone !== (supplier.phone ?? "") ? phone : undefined,
         email: email !== (supplier.email ?? "") ? email : undefined,
-        contactPerson: contactPerson !== (supplier.contactPerson ?? "") ? (contactPerson || undefined) : undefined,
-        address: address !== (supplier.address ?? "") ? (address || undefined) : undefined,
-        category: category !== (supplier.category ?? "") ? (category || undefined) : undefined,
-        paymentTerms: paymentTerms !== (supplier.paymentTerms ?? "") ? (paymentTerms || undefined) : undefined,
+        contactPerson: contactPerson !== (supplier.contactPerson ?? "") ? contactPerson : undefined,
+        address: address !== (supplier.address ?? "") ? address : undefined,
+        category: category !== (supplier.category ?? "") ? category : undefined,
+        paymentTerms: paymentTerms !== (supplier.paymentTerms ?? "") ? paymentTerms : undefined,
         status: status !== (supplier.status ?? "active") ? status : undefined,
         notes: notes !== (supplier.notes ?? "") ? notes : undefined,
       })}
@@ -358,6 +358,20 @@ export function ReminderForm({ prefill, ...props }: EntryProps & { prefill?: Ext
         <option value="approval">Waiting for approval</option>
       </SelectField>
       <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+    </EntrySheet>
+  );
+}
+
+export function CaseForm({ customer, ...props }: EntryProps & { customer: { id: string; name: string } }) {
+  const { submit, busy, error } = useSubmit("record_customer_case", props.close);
+  const [kind, setKind] = useState<"enquiry" | "complaint">("enquiry");
+  const [subject, setSubject] = useState("");
+  const [details, setDetails] = useState("");
+  return (
+    <EntrySheet {...props} title={`Something from ${customer.name}`} description="Keep what they asked or complained about, so somebody follows it up. Nothing is sent to them." submitLabel="Save" busy={busy} error={error} onSubmit={() => submit({ customerId: customer.id, kind, subject, details: details || undefined })}>
+      <Segmented label="Kind" options={[{ value: "enquiry", label: "Enquiry" }, { value: "complaint", label: "Complaint" }]} value={kind} onChange={setKind} className="w-full" />
+      <TextField label="In a few words" value={subject} onChange={(event) => setSubject(event.target.value)} required maxLength={120} autoFocus autoComplete="off" placeholder={kind === "enquiry" ? "Price for 20 bags of rice" : "Two bottles were leaking"} />
+      <TextField label="Details (optional)" value={details} onChange={(event) => setDetails(event.target.value)} maxLength={1000} autoComplete="off" />
     </EntrySheet>
   );
 }

@@ -34,7 +34,7 @@ interface Draft {
   sale: { customerId?: string; items: { productId: string; quantity: string; unitPrice?: string }[]; discount?: string; taxRateIds?: string[]; payment?: { method: string; amount?: string }; reference?: string; note?: string };
 }
 
-export function SaleForm(props: EntryProps) {
+export function SaleForm({ customer, ...props }: EntryProps & { customer?: { id: string; name: string } }) {
   const { session } = useUi();
   const { currency } = session;
   const router = useRouter();
@@ -44,7 +44,7 @@ export function SaleForm(props: EntryProps) {
   const { submit, busy, error } = useSubmit("record_sale", props.close, ({ saleId }) => `/transactions/sales/${saleId}`);
   const save = useSubmit("save_sale_draft", props.close);
   const [lines, setLines] = useState<PickedLine[]>([]);
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(customer?.id ?? "");
   const [newCustomer, setNewCustomer] = useState<string | null>(null);
   const [terms, setTerms] = useState<Terms>("full");
   const [method, setMethod] = useState("cash");

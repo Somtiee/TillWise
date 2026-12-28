@@ -625,8 +625,11 @@ export const quotationItems = pgTable(
     unit: text("unit").notNull().default("unit"),
     quantityMilli: milli("quantity_milli").notNull(),
     unitCostMinor: minor("unit_cost_minor").notNull(),
+    /** How much of the product's own unit one quoted unit holds, in thousandths. Empty until someone says. */
+    baseMilli: milli("base_milli"),
   },
   (t) => [
+    check("quotation_items_base_positive", sql`${t.baseMilli} > 0`),
     tenantFk("quotation_items_quotation_fk", [t.businessId, t.quotationId], quotations),
     tenantFk("quotation_items_product_fk", [t.businessId, t.productId], products),
     check("quotation_items_valid", sql`${t.quantityMilli} > 0 and ${t.unitCostMinor} >= 0`),
@@ -652,6 +655,7 @@ export const purchaseOrders = pgTable(
     approvedBy: uuid("approved_by").references(() => users.id),
     sentAt: timestamp("sent_at", { withTimezone: true }),
     closedAt: timestamp("closed_at", { withTimezone: true }),
+    closeReason: text("close_reason"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidedBy: uuid("voided_by").references(() => users.id),
     voidReason: text("void_reason"),
@@ -688,6 +692,32 @@ export const purchaseOrderItems = pgTable(
       "purchase_order_items_valid",
       sql`${t.orderedMilli} > 0 and ${t.unitCostMinor} >= 0 and ${t.receivedMilli} >= 0`,
     ),
+  ],
+);
+
+export const customerCaseKindEnum = pgEnum("customer_case_kind", ["enquiry", "complaint"]);
+export const customerCaseStatusEnum = pgEnum("customer_case_status", ["open", "resolved"]);
+
+/** Something a customer asked or complained about, and how it ended. */
+export const customerCases = pgTable(
+  "customer_cases",
+  {
+    id: id(),
+    businessId: businessId(),
+    customerId: uuid("customer_id").notNull(),
+    kind: customerCaseKindEnum("kind").notNull(),
+    subject: text("subject").notNull(),
+    details: text("details"),
+    status: customerCaseStatusEnum("status").notNull().default("open"),
+    resolution: text("resolution"),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => users.id),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("customer_cases_customer_idx").on(t.businessId, t.customerId),
+    tenantFk("customer_cases_customer_fk", [t.businessId, t.customerId], customers),
   ],
 );
 
@@ -740,6 +770,10 @@ export const purchases = pgTable(
     orderedOn: date("ordered_on").notNull(),
     receivedOn: date("received_on"),
     totalMinor: minor("total_minor").notNull(),
+    /** The supplier's invoice, once it comes. It says what they ask for; what is owed stays the value of what arrived. */
+    invoicedOn: date("invoiced_on"),
+    dueOn: date("due_on"),
+    invoiceTotalMinor: minor("invoice_total_minor"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidedBy: uuid("voided_by").references(() => users.id),
     voidReason: text("void_reason"),
@@ -747,6 +781,7 @@ export const purchases = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    check("purchases_invoice_total_positive", sql`${t.invoiceTotalMinor} >= 0`),
     unique("purchases_tenant_key").on(t.businessId, t.id),
     unique("purchases_number_key").on(t.businessId, t.number),
     tenantFk("purchases_supplier_fk", [t.businessId, t.supplierId], suppliers),
@@ -996,29 +1031,4 @@ export const accountBalances = pgView("account_balances", {
   businessId: uuid("business_id").notNull(),
   accountId: uuid("account_id").notNull(),
   balanceMinor: minor("balance_minor").notNull(),
-}).existing();
-
-// ── Dashboards ───────────────────────────────────────────────────────────────
-
-export const saleAgeing = pgView("sale_ageing", {
-  businessId: uuid("business_id").notNull(),
-  customerId: uuid("customer_id").notNull(),
-  saleId: uuid("sale_id").notNull(),
-  number: integer("number").notNull(),
-  occurredOn: date("occurred_on").notNull(),
-  outstandingMinor: minor("outstanding_minor").notNull(),
-  daysOld: integer("days_old").notNull(),
-  bucket: text("bucket").notNull(),
-}).existing();
-
-export const purchaseAgeing = pgView("purchase_ageing", {
-  businessId: uuid("business_id").notNull(),
-  supplierId: uuid("supplier_id").notNull(),
-  purchaseId: uuid("purchase_id").notNull(),
-  number: integer("number").notNull(),
-  receivedOn: date("received_on"),
-  orderedOn: date("ordered_on").notNull(),
-  outstandingMinor: minor("outstanding_minor").notNull(),
-  daysOld: integer("days_old").notNull(),
-  bucket: text("bucket").notNull(),
 }).existing();

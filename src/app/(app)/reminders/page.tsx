@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
 import { OpenEntry } from "@/components/entry/open-entry";
+import { type AttentionItem, AttentionList } from "@/components/attention";
 import { Page } from "@/components/shell/page";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Chip, Empty } from "@/components/ui/states";
 import { runQuery } from "@/core/operations";
+import { needsAttention } from "@/modules/attention";
 import { listReminders } from "@/modules/reminders";
 import { pageCtx } from "../../page-context";
 
@@ -25,7 +27,7 @@ interface Reminder {
   purchaseId: string | null;
   orderId: string | null;
   done: boolean;
-  doneAt: string | null;
+  doneOn: string | null;
 }
 
 const KIND_LABELS: Record<string, string> = {
@@ -39,23 +41,28 @@ const KIND_LABELS: Record<string, string> = {
 
 export default async function RemindersPage() {
   const ctx = await pageCtx();
-  const open = (await runQuery(ctx, listReminders, { openOnly: true, limit: 100 })) as Reminder[];
-  const done = (await runQuery(ctx, listReminders, { openOnly: false, limit: 50 })) as Reminder[];
-  const completed = done.filter((r) => r.done);
+  const [open, completed, attention] = await Promise.all([
+    runQuery(ctx, listReminders, { limit: 100 }) as Promise<Reminder[]>,
+    runQuery(ctx, listReminders, { show: "done", limit: 20 }) as Promise<Reminder[]>,
+    runQuery(ctx, needsAttention, {}) as Promise<AttentionItem[]>,
+  ]);
   const overdue = open.filter((r) => r.overdue);
   const upcoming = open.filter((r) => !r.overdue);
   return (
     <Page>
-      <PageHeader title="Reminders" note="Follow-ups and dates to keep in mind.">
+      <PageHeader title="Reminders" note="What your records say needs someone, and the reminders you wrote yourself. TILLWISE contacts nobody for you.">
         <OpenEntry entry={{ kind: "reminder" }} variant="primary" icon="plus">Add reminder</OpenEntry>
       </PageHeader>
       <div className="grid gap-4">
+        <Card title="Needs attention" flush order={0}>
+          {attention.length === 0 ? <p className="px-4 pb-4 text-muted sm:px-5">Nothing is late or waiting.</p> : <AttentionList items={attention} />}
+        </Card>
         {overdue.length > 0 && (
-          <Card title={`Overdue (${overdue.length})`} flush order={1}>
+          <Card title={`Overdue reminders (${overdue.length})`} flush order={1}>
             <ReminderList items={overdue} tone="danger" />
           </Card>
         )}
-        <Card title={`Coming up (${upcoming.length})`} flush order={2}>
+        <Card title={`Your reminders (${upcoming.length})`} flush order={2}>
           {upcoming.length === 0 ? (
             <Empty icon="bell" title="Nothing scheduled" action={<OpenEntry entry={{ kind: "reminder" }}>Add one</OpenEntry>}>Schedule a follow-up to never miss it.</Empty>
           ) : (
@@ -63,8 +70,8 @@ export default async function RemindersPage() {
           )}
         </Card>
         {completed.length > 0 && (
-          <Card title={`Done (${completed.length})`} flush order={3}>
-            <ReminderList items={completed.slice(0, 20)} tone="ok" />
+          <Card title={"Recently done"} flush order={3}>
+            <ReminderList items={completed} tone="ok" />
           </Card>
         )}
       </div>
@@ -86,7 +93,7 @@ function ReminderList({ items, tone }: { items: Reminder[]; tone: "brand" | "war
               {r.customer && <Link href={`/customers/${r.customer.id}`} className="hover:text-brand">{r.customer.name}</Link>}
               {r.supplier && <Link href={`/suppliers/${r.supplier.id}`} className="hover:text-brand">{r.supplier.name}</Link>}
               {(r.customer || r.supplier) && " · "}
-              {r.done ? `Done ${r.doneAt ? fullDate(r.doneAt.split("T")[0]!) : ""}` : <span className={tone === "danger" ? "text-danger" : ""}>{fullDate(r.dueOn)}</span>}
+              {r.done ? `Done ${r.doneOn ? fullDate(r.doneOn) : ""}` : <span className={tone === "danger" ? "text-danger" : ""}>{fullDate(r.dueOn)}</span>}
             </span>
             {r.note && <span className="mt-1 block text-sm text-muted whitespace-pre-line">{r.note}</span>}
           </span>

@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gt, ilike, isNull, or } from "drizzle-orm";
 import { z } from "zod";
-import { customerBalances, customers } from "@/db/schema";
-import { dateInput, resolveDate, type TxCtx } from "@/core/context";
+import { customerBalances, customerCases, customers, saleBalances, sales, users } from "@/db/schema";
+import { dateInput, resolveDate, today, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { amountInput, parseAmount } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { accountInput, resolveAccount } from "./accounts";
 import { insertPayment, lockParty, settle } from "./settlement";
-import { cash, contains, idInput, limitInput, methodInput, nameInput, noteInput, referenceInput, searchInput } from "./shared";
+import { addDays, age, cash, contains, emptyToNull, idInput, limitInput, methodInput, nameInput, noteInput, reasonInput, referenceInput, searchInput } from "./shared";
 
 export async function loadCustomer(ctx: TxCtx, id: string) {
   const [customer] = await ctx.tx
@@ -138,9 +138,7 @@ export const updateCustomer = defineCommand({
   },
   async run(ctx, input) {
     const { customerId, email, ...rest } = input;
-
-    const updates: Record<string, unknown> = { ...rest };
-    if (email !== undefined) updates.email = email === "" ? null : email;
+    const updates = emptyToNull({ ...rest, email });
     await ctx.tx.update(customers).set(updates).where(and(eq(customers.id, customerId), isNull(customers.archivedAt)));
     return { result: { customerId }, audit: { action: "customer.updated", entityType: "customer", entityId: customerId, details: updates } };
   },
@@ -181,3 +179,97 @@ export const getCustomer = defineQuery({
     };
   },
 });
+
+/** Unpaid sales of customers, each with the day it fell due under that customer's terms. */
+export const openSales = (ctx: TxCtx) =>
+  ctx.tx
+    .select({ saleId: sales.id, number: sales.number, date: sales.occurredOn, customer: { id: customers.id, name: customers.name, phone: customers.phone }, termsDays: customers.termsDays, owedMinor: saleBalances.outstandingMinor })
+    .from(sales)
+    .innerJoin(saleBalances, eq(saleBalances.saleId, sales.id))
+    .innerJoin(customers, eq(customers.id, sales.customerId))
+    .where(and(eq(sales.status, "posted"), gt(saleBalances.outstandingMinor, 0)))
+    .orderBy(asc(sales.occurredOn), asc(sales.number))
+    .then((rows) => rows.map(({ termsDays, ...row }) => ({ ...row, dueOn: addDays(row.date, termsDays) })));
+
+export const customerDebts = defineQuery({
+  name: "customer_debts",
+  description: "Every unpaid sale, how late it is under the customer's payment terms, and the total owed in each age group.",
+  input: z.object({}),
+  minRole: "manager",
+  async run(ctx) {
+    return age(ctx, await openSales(ctx), today(ctx.business.timezone));
+  },
+});
+
+const caseKind = z.enum(["enquiry", "complaint"]);
+
+export const listCustomerCases = defineQuery({
+  name: "list_customer_cases",
+  description: "Enquiries and complaints from customers, the open ones first.",
+  input: z.object({ customerId: idInput.optional(), openOnly: z.boolean().default(false), limit: limitInput }),
+  minRole: "staff",
+  async run(ctx, input) {
+    const rows = await ctx.tx
+      .select({ entry: customerCases, customer: { id: customers.id, name: customers.name }, by: { name: users.name, email: users.email } })
+      .from(customerCases)
+      .innerJoin(customers, eq(customers.id, customerCases.customerId))
+      .leftJoin(users, eq(users.id, customerCases.createdBy))
+      .where(and(input.customerId ? eq(customerCases.customerId, input.customerId) : undefined, input.openOnly ? eq(customerCases.status, "open") : undefined))
+      .orderBy(asc(customerCases.status), desc(customerCases.createdAt))
+      .limit(input.limit);
+    return rows.map(({ entry, customer, by }) => ({
+      id: entry.id,
+      kind: entry.kind,
+      subject: entry.subject,
+      details: entry.details,
+      status: entry.status,
+      resolution: entry.resolution,
+      customer,
+      recordedBy: by?.name ?? by?.email ?? null,
+      date: today(ctx.business.timezone, entry.createdAt),
+      resolvedOn: entry.resolvedAt && today(ctx.business.timezone, entry.resolvedAt),
+    }));
+  },
+});
+
+export const recordCustomerCase = defineCommand({
+  name: "record_customer_case",
+  description: "Record something a customer asked about or complained about, so it is followed up. It sends nothing to the customer.",
+  input: z.object({ customerId: idInput, kind: caseKind, subject: nameInput, details: z.string().trim().max(1000).optional() }),
+  minRole: "staff",
+  financial: false,
+  async prepare(ctx, input) {
+    const customer = await loadCustomer(ctx, input.customerId);
+    return { input, summary: `Record ${input.kind === "enquiry" ? "an enquiry" : "a complaint"} from ${customer.name}: ${input.subject}`, sensitive: null };
+  },
+  async run(ctx, input) {
+    await loadCustomer(ctx, input.customerId);
+    const [row] = await ctx.tx.insert(customerCases).values({ businessId: ctx.business.id, ...input, details: input.details || null, createdBy: ctx.userId }).returning({ id: customerCases.id });
+    return { result: { caseId: row!.id }, audit: { action: `customer.${input.kind}`, entityType: "customer", entityId: input.customerId, details: { caseId: row!.id, subject: input.subject } } };
+  },
+});
+
+export const resolveCustomerCase = defineCommand({
+  name: "resolve_customer_case",
+  description: "Close an enquiry or complaint with what was done about it.",
+  input: z.object({ caseId: idInput, reason: reasonInput.describe("What was done about it") }),
+  minRole: "staff",
+  financial: false,
+  async prepare(ctx, input) {
+    const entry = await loadOpenCase(ctx, input.caseId);
+    return { input, summary: `Resolve "${entry.subject}": ${input.reason}`, sensitive: null };
+  },
+  async run(ctx, input) {
+    const entry = await loadOpenCase(ctx, input.caseId, true);
+    await ctx.tx.update(customerCases).set({ status: "resolved", resolution: input.reason, resolvedAt: new Date(), resolvedBy: ctx.userId }).where(eq(customerCases.id, entry.id));
+    return { result: { caseId: entry.id }, audit: { action: "customer.case_resolved", entityType: "customer", entityId: entry.customerId, details: { caseId: entry.id, subject: entry.subject, resolution: input.reason } } };
+  },
+});
+
+async function loadOpenCase(ctx: TxCtx, id: string, lock = false) {
+  const query = ctx.tx.select().from(customerCases).where(eq(customerCases.id, id));
+  const [entry] = await (lock ? query.for("update") : query);
+  if (!entry) throw new AppError("not_found", "Enquiry or complaint not found");
+  if (entry.status === "resolved") throw new AppError("conflict", "It is already resolved");
+  return entry;
+}

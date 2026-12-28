@@ -64,7 +64,10 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
    | Copilot, other (e.g. add a customer) | runs | owner approves |
 
    Sensitive means: voids, returns, discounts, changed prices or costs, stock corrections and write-offs, selling below zero stock,
-   opening balances, and spending over the business's limit.
+   opening balances, purchase orders, and spending over the business's limit.
+
+   `copilot: false` keeps an operation out of the copilot's tools altogether. Approving, sending, closing and cancelling a purchase order
+   are all marked so: the copilot can draft an order and nothing more.
 5. **Run and audit** in one transaction. An approval runs exactly the stored, resolved input, once, under a row lock. If
    it no longer fits (stock has gone), it fails and stays pending.
 
@@ -99,7 +102,12 @@ Everything below `businesses` carries `business_id`.
   `payment_allocations` ties each payment to the sales or bills it settles.
 - **Balances are views** (`sale_balances`, `purchase_balances`, `customer_balances`, `supplier_balances`, `account_balances`), so no
   stored balance can drift from the records. They run with `security_invoker`, so row-level security applies to them.
-- **Purchasing**: `suppliers` ← `quotations` ← `quotation_items`; `suppliers` ← `purchases` ← `purchase_items`
+- **Purchasing**: `suppliers` ← `quotations` ← `quotation_items`; `suppliers` ← `purchase_orders` ←
+  `purchase_order_items`; `suppliers` ← `purchases` (goods received, optionally against an order) ← `purchase_items`. Order status goes
+  draft → approved → sent → part received → received, or closed or voided. `src/modules/orders.ts` re-reads it under a row lock before every step.
+  A quoted line keeps `base_milli`, what it holds in the product's own unit, and costs are compared only when that is known.
+- **Relationships**: `customer_cases` (enquiries and complaints), `reminders`. `needs_attention` is worked out from the records each time,
+  so nothing in it can go stale
 - **Documents**: `documents` (metadata and Box file id) ← `document_chunks` (extracted text, same id as the Pinecone
   vector); `reports` (figures frozen when generated)
 - **Copilot**: `conversations` ← `messages` (exact transcript); `memories` (business facts, never figures)

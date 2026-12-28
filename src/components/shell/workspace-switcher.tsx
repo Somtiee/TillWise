@@ -1,5 +1,6 @@
 "use client";
 
+import { initials } from "@/core/text";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -15,9 +16,6 @@ export interface Workspace {
   role: string;
   isDemo: boolean;
 }
-
-export const initials = (name: string) =>
-  name.split(/[\s(]+/).filter((word) => /\p{L}/u.test(word[0] ?? "")).slice(0, 2).map((word) => word[0]!.toUpperCase()).join("");
 
 function Badge({ name, busy }: { name: string; busy?: boolean }) {
   return (

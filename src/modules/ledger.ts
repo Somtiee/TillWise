@@ -26,7 +26,7 @@ const noMethods = sql`'{}'::text[]`;
 /** Each part selects the same columns in the same order. Row-level security keeps every one of them to this business. */
 const PARTS: Record<EntryType, SQL> = {
   sale: sql`
-    select 'sale', s.id, 'Sale ' || s.number, s.occurred_on, s.created_at, coalesce(c.name, 'Walk-in'),
+    select 'sale', s.id, 'Sale ' || s.number, s.occurred_on, s.created_at, coalesce(c.name, 'Walk-in'), c.id,
       (select string_agg(i.product_name, ', ' order by i.position, i.product_name) from sale_items i where i.business_id = s.business_id and i.sale_id = s.id),
       s.reference, s.total_minor, 'none',
       (select coalesce(array_agg(distinct p.method::text), '{}') from payments p where p.business_id = s.business_id and p.sale_id = s.id and p.direction = 'in'),
@@ -34,45 +34,45 @@ const PARTS: Record<EntryType, SQL> = {
     from sales s join sale_balances b on b.business_id = s.business_id and b.sale_id = s.id
       left join customers c on c.business_id = s.business_id and c.id = s.customer_id`,
   payment: sql`
-    select 'payment', p.id, coalesce('Payment for sale ' || s.number, 'Payment towards balance'), p.occurred_on, p.created_at, coalesce(c.name, 'Walk-in'),
+    select 'payment', p.id, coalesce('Payment for sale ' || s.number, 'Payment towards balance'), p.occurred_on, p.created_at, coalesce(c.name, 'Walk-in'), c.id,
       p.note, p.reference, p.amount_minor, 'in', array[p.method::text], p.account_id, ${none}, case p.status when 'voided' then 'voided' else 'recorded' end, 0
     from payments p left join sales s on s.business_id = p.business_id and s.id = p.sale_id
       left join customers c on c.business_id = p.business_id and c.id = p.customer_id
     where p.direction = 'in'`,
   return: sql`
-    select 'return', r.id, 'Return ' || r.number || ' from sale ' || s.number, r.occurred_on, r.created_at, coalesce(c.name, 'Walk-in'),
+    select 'return', r.id, 'Return ' || r.number || ' from sale ' || s.number, r.occurred_on, r.created_at, coalesce(c.name, 'Walk-in'), c.id,
       r.reason, null, r.total_minor, 'none', ${noMethods}, ${none}, ${none}, case r.status when 'voided' then 'voided' else 'recorded' end, 0
     from sale_returns r join sales s on s.business_id = r.business_id and s.id = r.sale_id
       left join customers c on c.business_id = r.business_id and c.id = r.customer_id`,
   refund: sql`
-    select 'refund', p.id, 'Refund for return ' || r.number, p.occurred_on, p.created_at, coalesce(c.name, 'Walk-in'),
+    select 'refund', p.id, 'Refund for return ' || r.number, p.occurred_on, p.created_at, coalesce(c.name, 'Walk-in'), c.id,
       r.reason, p.reference, p.amount_minor, 'out', array[p.method::text], p.account_id, ${none}, case p.status when 'voided' then 'voided' else 'recorded' end, 0
     from payments p join sale_returns r on r.business_id = p.business_id and r.id = p.return_id
       left join customers c on c.business_id = p.business_id and c.id = p.customer_id`,
   expense: sql`
-    select 'expense', e.id, e.description, e.occurred_on, e.created_at, u.name, k.name, e.document_ref, e.amount_minor, 'out',
+    select 'expense', e.id, e.description, e.occurred_on, e.created_at, u.name, u.id, k.name, e.document_ref, e.amount_minor, 'out',
       array[e.method::text], e.account_id, ${none}, case e.status when 'voided' then 'voided' else 'recorded' end, 0
     from expenses e join expense_categories k on k.business_id = e.business_id and k.slug = e.category
       left join suppliers u on u.business_id = e.business_id and u.id = e.supplier_id`,
   purchase: sql`
-    select 'purchase', d.id, 'Delivery ' || d.number, coalesce(d.received_on, d.ordered_on), d.created_at, u.name, d.note, d.reference, d.total_minor, 'none',
+    select 'purchase', d.id, 'Delivery ' || d.number, coalesce(d.received_on, d.ordered_on), d.created_at, u.name, u.id, d.note, d.reference, d.total_minor, 'none',
       (select coalesce(array_agg(distinct p.method::text), '{}') from payments p where p.business_id = d.business_id and p.purchase_id = d.id),
       ${none}, ${none}, case when d.status = 'voided' then 'voided' when b.outstanding_minor > 0 then 'owing' else 'recorded' end, b.outstanding_minor
     from purchases d join purchase_balances b on b.business_id = d.business_id and b.purchase_id = d.id
       left join suppliers u on u.business_id = d.business_id and u.id = d.supplier_id`,
   supplier_payment: sql`
-    select 'supplier_payment', p.id, coalesce('Payment for delivery ' || d.number, 'Payment to supplier'), p.occurred_on, p.created_at, u.name, p.note, p.reference, p.amount_minor, 'out',
+    select 'supplier_payment', p.id, coalesce('Payment for delivery ' || d.number, 'Payment to supplier'), p.occurred_on, p.created_at, u.name, u.id, p.note, p.reference, p.amount_minor, 'out',
       array[p.method::text], p.account_id, ${none}, case p.status when 'voided' then 'voided' else 'recorded' end, 0
     from payments p left join purchases d on d.business_id = p.business_id and d.id = p.purchase_id
       left join suppliers u on u.business_id = p.business_id and u.id = p.supplier_id
     where p.direction = 'out' and p.return_id is null`,
   transfer: sql`
-    select 'transfer', t.id, a.name || ' to ' || z.name, t.occurred_on, t.created_at, null, t.note, null, t.amount_minor, 'none', ${noMethods}, t.from_account_id, t.to_account_id,
+    select 'transfer', t.id, a.name || ' to ' || z.name, t.occurred_on, t.created_at, null, ${none}, t.note, null, t.amount_minor, 'none', ${noMethods}, t.from_account_id, t.to_account_id,
       case t.status when 'voided' then 'voided' else 'recorded' end, 0
     from account_transfers t join accounts a on a.business_id = t.business_id and a.id = t.from_account_id
       join accounts z on z.business_id = t.business_id and z.id = t.to_account_id`,
   stock_loss: sql`
-    select 'stock_loss', m.id, p.name || ' written off', m.occurred_on, m.created_at, null, m.reason, null, round(-m.delta_milli::numeric * m.unit_cost_minor / 1000), 'none', ${noMethods}, ${none}, ${none},
+    select 'stock_loss', m.id, p.name || ' written off', m.occurred_on, m.created_at, null, ${none}, m.reason, null, round(-m.delta_milli::numeric * m.unit_cost_minor / 1000), 'none', ${noMethods}, ${none}, ${none},
       case when exists (select 1 from stock_movements r where r.business_id = m.business_id and r.reverses_id = m.id) then 'voided' else 'recorded' end, 0
     from stock_movements m join products p on p.business_id = m.business_id and p.id = m.product_id
     where m.kind = 'damage'`,
@@ -91,6 +91,8 @@ export const ledgerFilters = z.object({
   status: z.enum(["recorded", "owing", "voided"]).optional().describe("owing: sales and deliveries not fully paid"),
   method: methodInput.optional(),
   accountId: idInput.optional().describe("Only money that moved through this account"),
+  customerId: idInput.optional().describe("Only records of this customer"),
+  supplierId: idInput.optional().describe("Only records of this supplier"),
   from: dateInput.optional(),
   to: dateInput.optional(),
   sort: z.enum(["newest", "oldest", "largest", "smallest"]).default("newest"),
@@ -110,11 +112,13 @@ export const listTransactions = defineQuery({
       input.status && sql`status = ${input.status}`,
       input.method && sql`${input.method} = any (methods)`,
       input.accountId && sql`${input.accountId}::uuid in (account_id, to_account_id)`,
+      input.customerId && sql`type in ('sale', 'payment', 'return', 'refund') and party_id = ${input.customerId}::uuid`,
+      input.supplierId && sql`type in ('purchase', 'supplier_payment', 'expense') and party_id = ${input.supplierId}::uuid`,
       input.from && sql`date >= ${input.from}::date`,
       input.to && sql`date <= ${input.to}::date`,
     ].filter((filter) => filter !== undefined && filter !== "");
     const where = filters.length ? sql`where ${sql.join(filters as SQL[], sql` and `)}` : sql``;
-    const ledger = sql`ledger (type, id, title, date, created_at, party, detail, reference, amount, flow, methods, account_id, to_account_id, status, owed) as (
+    const ledger = sql`ledger (type, id, title, date, created_at, party, party_id, detail, reference, amount, flow, methods, account_id, to_account_id, status, owed) as (
       ${sql.join(types.map((type) => PARTS[type]), sql` union all `)})`;
     const { rows } = await ctx.tx.execute<Record<string, string | null> & { methods: string[]; total: string }>(sql`
       with ${ledger}, found as (select * from ledger ${where}), counted as (select count(*) as total from found)
@@ -130,6 +134,7 @@ export const listTransactions = defineQuery({
           id: row.id!,
           title: row.title!,
           date: row.day!,
+          recordedAt: new Date(row.created_at!).toISOString(),
           party: row.party,
           detail: row.detail,
           reference: row.reference,

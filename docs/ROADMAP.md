@@ -18,6 +18,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Copilot loop, tools, streaming | Tested against a stand-in server only. No real Claude call yet |
 | Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
+| Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. Journey run in a browser on a local copy on 2026-12-28 |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
 | Documents page | Labelled sample data only. No module behind it yet |
 | Reports page | Month totals are real. Generated reports are labelled sample data |
@@ -42,7 +43,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | 04 Document vault | Upload to Box, extract text, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
 | 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |
-| 07 Suppliers | ~~Deliveries, payments, what is owed~~. Left: quotation comparison | |
+| 07 Suppliers | ~~Deliveries, payments, what is owed, quotation comparison, purchase orders~~ | |
 | 08 Reports and briefings | Monthly report filed to Box, scheduled morning briefing | Box |
 | 09 Submission | Demo data, video, description, final security review | |
 

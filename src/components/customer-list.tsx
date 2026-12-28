@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { OpenEntry } from "@/components/entry/open-entry";
-import { initials } from "@/components/shell/workspace-switcher";
+import { initials } from "@/core/text";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { Empty } from "@/components/ui/states";
 import { DataTable } from "@/components/ui/table";

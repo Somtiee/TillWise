@@ -22,8 +22,8 @@ export function QuotationPicker({ quotes }: { quotes: { id: string; label: strin
   const enough = picked.size >= 2 && picked.size <= 6;
   return (
     <div className="space-y-3">
-      <ul className="space-y-2">
-        {quotes.slice(0, 10).map((quote) => (
+      <ul className="max-h-80 space-y-2 overflow-y-auto">
+        {quotes.map((quote) => (
           <li key={quote.id}>
             <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-line px-3 hover:border-line-strong has-checked:border-brand has-checked:bg-brand-soft">
               <input
@@ -39,7 +39,7 @@ export function QuotationPicker({ quotes }: { quotes: { id: string; label: strin
         ))}
       </ul>
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-muted">{picked.size} selected, 2–6 needed</span>
+        <span className="text-sm text-muted">{picked.size} chosen. Pick 2 to 6.</span>
         <Button variant="primary" size="sm" disabled={!enough} onClick={go}>Compare</Button>
       </div>
     </div>

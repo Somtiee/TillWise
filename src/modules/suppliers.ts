@@ -1,11 +1,11 @@
 import { and, asc, desc, eq, gt, ilike, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { purchaseBalances, purchaseItems, purchases, supplierBalances, suppliers, users } from "@/db/schema";
-import type { TxCtx } from "@/core/context";
+import { purchaseBalances, purchaseItems, purchaseOrders, purchases, supplierBalances, suppliers, users } from "@/db/schema";
+import { today, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { formatQuantity } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
-import { cash, contains, idInput, limitInput, nameInput, searchInput } from "./shared";
+import { age, cash, contains, emptyToNull, idInput, limitInput, nameInput, searchInput } from "./shared";
 import { loadProducts } from "./stock";
 
 export async function loadSupplier(ctx: TxCtx, id: string) {
@@ -90,14 +90,15 @@ export const getPurchase = defineQuery({
   minRole: "manager",
   async run(ctx, input) {
     const [row] = await ctx.tx
-      .select({ purchase: purchases, supplier: { id: suppliers.id, name: suppliers.name }, paid: purchaseBalances.paidMinor, owed: purchaseBalances.outstandingMinor, by: { name: users.name, email: users.email } })
+      .select({ purchase: purchases, supplier: { id: suppliers.id, name: suppliers.name }, order: { id: purchaseOrders.id, number: purchaseOrders.number }, paid: purchaseBalances.paidMinor, owed: purchaseBalances.outstandingMinor, by: { name: users.name, email: users.email } })
       .from(purchases)
       .innerJoin(purchaseBalances, eq(purchaseBalances.purchaseId, purchases.id))
       .leftJoin(suppliers, eq(suppliers.id, purchases.supplierId))
+      .leftJoin(purchaseOrders, eq(purchaseOrders.id, purchases.orderId))
       .leftJoin(users, eq(users.id, purchases.createdBy))
       .where(eq(purchases.id, input.purchaseId));
     if (!row) throw new AppError("not_found", "Delivery not found");
-    const { purchase, supplier, paid, owed, by } = row;
+    const { purchase, supplier, order, paid, owed, by } = row;
     const items = await ctx.tx.select().from(purchaseItems).where(eq(purchaseItems.purchaseId, purchase.id)).orderBy(purchaseItems.position);
     const catalogue = await loadProducts(ctx, items.map((item) => item.productId), { inactive: true });
     return {
@@ -107,7 +108,10 @@ export const getPurchase = defineQuery({
       recordedAt: purchase.createdAt,
       recordedBy: by?.name ?? by?.email ?? null,
       supplier: supplier?.id ? supplier : null,
+      order: order?.id ? order : null,
       reference: purchase.reference,
+      invoice: purchase.invoiceTotalMinor === null ? null : { total: cash(ctx, purchase.invoiceTotalMinor), invoicedOn: purchase.invoicedOn, differsBy: purchase.invoiceTotalMinor === purchase.totalMinor ? null : cash(ctx, purchase.invoiceTotalMinor - purchase.totalMinor) },
+      dueOn: purchase.dueOn,
       note: purchase.note,
       status: purchase.status,
       voidReason: purchase.voidReason,
@@ -145,8 +149,7 @@ export const updateSupplier = defineCommand({
   },
   async run(ctx, input) {
     const { supplierId, email, ...rest } = input;
-    const updates: Record<string, unknown> = { ...rest };
-    if (email !== undefined) updates.email = email === "" ? null : email;
+    const updates = emptyToNull({ ...rest, email });
     await ctx.tx.update(suppliers).set(updates).where(and(eq(suppliers.id, supplierId), isNull(suppliers.archivedAt)));
     return { result: { supplierId }, audit: { action: "supplier.updated", entityType: "supplier", entityId: supplierId, details: updates } };
   },
@@ -180,5 +183,30 @@ export const getSupplier = defineQuery({
       balance: cash(ctx, row.balance),
       balanceMinor: row.balance,
     };
+  },
+});
+
+/** Unpaid deliveries. One with no due date counts as due the day it arrived. */
+export const openBills = (ctx: TxCtx) =>
+  ctx.tx
+    .select({ purchaseId: purchases.id, number: purchases.number, date: purchases.receivedOn, orderedOn: purchases.orderedOn, reference: purchases.reference, due: purchases.dueOn, supplier: { id: suppliers.id, name: suppliers.name }, owedMinor: purchaseBalances.outstandingMinor })
+    .from(purchases)
+    .innerJoin(purchaseBalances, eq(purchaseBalances.purchaseId, purchases.id))
+    .innerJoin(suppliers, eq(suppliers.id, purchases.supplierId))
+    .where(and(eq(purchases.status, "received"), gt(purchaseBalances.outstandingMinor, 0)))
+    .orderBy(asc(purchases.receivedOn), asc(purchases.number))
+    .then((rows) => rows.map(({ due, orderedOn, date, ...row }) => ({ ...row, date: date ?? orderedOn, dueOn: due ?? date ?? orderedOn, hasDueDate: due !== null })));
+
+export const supplierPayables = defineQuery({
+  name: "supplier_payables",
+  description: "Every supplier bill not fully paid, how late it is, and the total owed in each age group.",
+  input: z.object({}),
+  minRole: "manager",
+  async run(ctx) {
+    const bills = await openBills(ctx);
+    // Paying a supplier clears their oldest bills first, so each row also says what they are owed altogether.
+    const owes = new Map<string, number>();
+    for (const bill of bills) owes.set(bill.supplier.id, (owes.get(bill.supplier.id) ?? 0) + bill.owedMinor);
+    return age(ctx, bills.map((bill) => ({ ...bill, supplier: { ...bill.supplier, owes: cash(ctx, owes.get(bill.supplier.id)!).display } })), today(ctx.business.timezone));
   },
 });
