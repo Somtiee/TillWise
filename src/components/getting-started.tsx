@@ -1,93 +1,47 @@
+import type { CSSProperties } from "react";
 import { OpenEntry } from "@/components/entry/open-entry";
-import { Card } from "@/components/ui/card";
-import { Icon, type IconName } from "@/components/icons";
-import Link from "next/link";
+import { Icon } from "@/components/icons";
+import type { Entry } from "@/components/shell/ui-state";
 
-interface Status {
+export interface Started {
   hasProduct: boolean;
   hasSale: boolean;
-  hasDocument: boolean;
+  hasExpense: boolean;
 }
 
-interface Item {
-  key: keyof Status;
-  label: string;
-  hint: string;
-  icon: IconName;
-  action: { kind: "entry"; entry: { kind: "sale" } | { kind: "expense" } } | { kind: "link"; href: string; text: string };
-}
-
-const ITEMS: Item[] = [
-  {
-    key: "hasProduct",
-    label: "Add your first product",
-    hint: "Set a name, price and starting stock. You can bulk-upload later.",
-    icon: "box",
-    action: { kind: "link", href: "/inventory", text: "Add product" },
-  },
-  {
-    key: "hasSale",
-    label: "Record a sale",
-    hint: "Cash or on credit. Stock drops and your till tape updates.",
-    icon: "receipt",
-    action: { kind: "entry", entry: { kind: "sale" } },
-  },
-  {
-    key: "hasDocument",
-    label: "Upload a document",
-    hint: "Invoices, receipts, quotations. The copilot can read them (when Box is connected).",
-    icon: "documents",
-    action: { kind: "link", href: "/documents", text: "Open documents" },
-  },
+const STEPS: { key: keyof Started; label: string; hint: string; button: string; entry: Entry }[] = [
+  { key: "hasProduct", label: "Add a product", hint: "Its price, cost and how many you have.", button: "Add product", entry: { kind: "product" } },
+  { key: "hasSale", label: "Record a sale", hint: "Stock, balances and profit move with it.", button: "Record sale", entry: { kind: "sale" } },
+  { key: "hasExpense", label: "Add an expense", hint: "So the profit you see is what you keep.", button: "Add expense", entry: { kind: "expense" } },
 ];
 
 /**
- * Shown on the overview while the business is new. Hides itself once every item is done; the
- * decision is server-side, from the records themselves, so the list is truthful even if the
- * browser cached the page.
+ * The first three entries of a new business, as a perforated strip. Each step is ticked from the records
+ * themselves, and the strip goes for good once all three exist.
  */
-export function GettingStarted({ status }: { status: Status }) {
-  const remaining = ITEMS.filter((item) => !status[item.key]);
-  if (remaining.length === 0) return null;
+export function GettingStarted({ status }: { status: Started }) {
+  const next = STEPS.findIndex((step) => !status[step.key]);
+  if (next < 0) return null;
   return (
-    <Card title="Welcome to TILLWISE" order={0} className="bg-brand-soft/50">
-      <p className="mb-3 text-sm text-muted">Three things set you up for the rest.</p>
-      <ul className="grid gap-2">
-        {ITEMS.map((item) => {
-          const done = status[item.key];
+    <section aria-labelledby="getting-started" className="rise mb-4 rounded-card border border-line bg-surface shadow-card">
+      <h2 id="getting-started" className="px-4 pt-4 text-[1.0625rem] font-semibold sm:px-5">Three entries and the overview fills itself in</h2>
+      <ol className="grid @3xl:grid-cols-3">
+        {STEPS.map((step, index) => {
+          const done = status[step.key];
           return (
-            <li
-              key={item.key}
-              className={`flex items-start gap-3 rounded-control border px-4 py-3 ${
-                done ? "border-line bg-raised" : "border-brand/30 bg-raised"
-              }`}
-            >
-              <span
-                className={`mt-0.5 flex size-6 items-center justify-center rounded-full ${
-                  done ? "bg-good text-on-brand" : "border border-brand text-brand"
-                }`}
-              >
-                {done ? <Icon name="check" className="size-4" /> : <Icon name={item.icon} className="size-4" />}
+            <li key={step.key} style={{ "--i": index + 1 } as CSSProperties} className="rise flex items-start gap-3.5 border-line-strong/40 px-4 py-4 not-first:border-t-2 not-first:border-dashed sm:px-5 @3xl:not-first:border-t-0 @3xl:not-first:border-l-2">
+              <span aria-hidden className={`display flex size-9 shrink-0 items-center justify-center rounded-lg ${done ? "bg-ok-soft text-ok" : index === next ? "bg-brand text-on-brand" : "bg-sunken text-muted"}`}>
+                {done ? <Icon name="check" /> : index + 1}
               </span>
-              <span className="flex-1">
-                <span className={`block font-semibold ${done ? "text-muted line-through" : ""}`}>{item.label}</span>
-                <span className="block text-sm text-muted">{item.hint}</span>
-              </span>
-              {!done &&
-                (item.action.kind === "entry" ? (
-                  <OpenEntry entry={item.action.entry} className="shrink-0" />
-                ) : (
-                  <Link
-                    href={item.action.href}
-                    className="press shrink-0 rounded-control border border-line bg-raised px-3 py-1.5 text-sm font-semibold hover:border-line-strong"
-                  >
-                    {item.action.text}
-                  </Link>
-                ))}
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">{step.label}{done && <span className="sr-only"> (done)</span>}</h3>
+                <p className="text-sm text-muted">{step.hint}</p>
+                {index === next && <OpenEntry entry={step.entry} variant="primary" size="sm" className="mt-3">{step.button}</OpenEntry>}
+              </div>
             </li>
           );
         })}
-      </ul>
-    </Card>
+      </ol>
+    </section>
   );
 }

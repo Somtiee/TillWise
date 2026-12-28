@@ -97,7 +97,7 @@ export function CommandMenu() {
   return (
     <Dialog.Root open={open} onOpenChange={(next) => (next ? setLayer("search") : close())}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0a0d22]/55 data-[state=closed]:animate-[fade_140ms_reverse_forwards] data-[state=open]:animate-[fade_180ms]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-[fade_140ms_reverse_forwards] data-[state=open]:animate-[fade_180ms]" />
         <Dialog.Content
           aria-describedby={undefined}
           className="pop fixed inset-x-3 top-3 z-50 mx-auto max-w-xl overflow-hidden rounded-sheet border border-line bg-raised shadow-pop outline-none sm:top-[14vh]"

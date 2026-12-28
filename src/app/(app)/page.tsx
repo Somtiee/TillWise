@@ -20,6 +20,7 @@ import { runQuery } from "@/core/operations";
 import { businessSummary, dailyTotals, listApprovals } from "@/modules/insights";
 import { listCustomers } from "@/modules/customers";
 import { listProducts } from "@/modules/inventory";
+import { listExpenses } from "@/modules/expenses";
 import { listSales } from "@/modules/sales";
 import { pageCtx } from "../page-context";
 import { changePercent, daysBefore, monthOf, sameDaysBefore } from "../period";
@@ -51,7 +52,7 @@ export default async function OverviewPage() {
   const month = monthOf(undefined, now);
   const totals = (period: { from: string; to: string }) => runQuery(ctx, businessSummary, { from: period.from, to: period.to }) as Promise<Summary>;
 
-  const [summary, before, days, pending, lowStock, recent, owing, products] = await Promise.all([
+  const [summary, before, days, pending, lowStock, recent, owing, products, expenses] = await Promise.all([
     isManager ? totals(month) : null,
     isManager ? totals(sameDaysBefore(month)) : null,
     isManager ? (runQuery(ctx, dailyTotals, { from: daysBefore(now, 89), to: now }) as Promise<(Day & { revenue: Money })[]>) : null,
@@ -60,8 +61,16 @@ export default async function OverviewPage() {
     runQuery(ctx, listSales, { from: daysBefore(now, 60), to: now, limit: 6 }) as Promise<Sale[]>,
     runQuery(ctx, listCustomers, { owingOnly: true, limit: 4 }) as Promise<{ id: string; name: string; balance: Money }[]>,
     runQuery(ctx, listProducts, { limit: 1 }) as Promise<unknown[]>,
+    isManager ? (runQuery(ctx, listExpenses, { from: daysBefore(now, 365), to: now, limit: 1 }) as Promise<unknown[]>) : null,
   ]);
-  const checklist = { hasProduct: products.length > 0, hasSale: recent.length > 0, hasDocument: false };
+  const checklist = {
+    hasProduct: products.length > 0,
+    hasSale: recent.length > 0,
+    // Staff cannot see expenses, so they are never asked for one here.
+    hasExpense: !expenses || expenses.length > 0,
+  };
+  // Every tile sizes its figure for the longest of the four, so they line up.
+  const room = summary ? Math.max(...[summary.revenue, summary.cashIn, summary.cashOut, summary.customersOweNow].map((amount) => amount.display.length)) : 0;
   const lastDays = days?.slice(-14) ?? [];
 
   return (
@@ -96,10 +105,10 @@ export default async function OverviewPage() {
             />
           </div>
           <div className="grid min-w-0 grid-cols-2 gap-3 @xl:gap-4 @5xl:col-span-8 @5xl:grid-cols-4">
-            <Tile order={1} label="Sales" value={summary.revenue} change={changePercent(summary.revenue.minor, before.revenue.minor)} since={month.previous} chart={<Sparkline values={lastDays.map((day) => day.revenue.minor)} />} />
-            <Tile order={2} label="Money in" value={summary.cashIn} change={changePercent(summary.cashIn.minor, before.cashIn.minor)} since={month.previous} chart={<Sparkline values={lastDays.map((day) => day.cashIn.minor)} />} />
-            <Tile order={3} label="Money out" value={summary.cashOut} change={changePercent(summary.cashOut.minor, before.cashOut.minor)} since={month.previous} lowerIsBetter chart={<Sparkline tone="out" values={lastDays.map((day) => day.cashOut.minor)} />} />
-            <Tile order={4} label="Customers owe" value={summary.customersOweNow} chart={<Link href="/customers?show=owing" className="inline-flex min-h-9 items-center gap-1 font-semibold text-brand hover:underline">See who <Icon name="right" className="size-4" /></Link>} />
+            <Tile room={room} order={1} label="Sales" value={summary.revenue} change={changePercent(summary.revenue.minor, before.revenue.minor)} since={month.previous} chart={<Sparkline values={lastDays.map((day) => day.revenue.minor)} />} />
+            <Tile room={room} order={2} label="Money in" value={summary.cashIn} change={changePercent(summary.cashIn.minor, before.cashIn.minor)} since={month.previous} chart={<Sparkline values={lastDays.map((day) => day.cashIn.minor)} />} />
+            <Tile room={room} order={3} label="Money out" value={summary.cashOut} change={changePercent(summary.cashOut.minor, before.cashOut.minor)} since={month.previous} lowerIsBetter chart={<Sparkline tone="out" values={lastDays.map((day) => day.cashOut.minor)} />} />
+            <Tile room={room} order={4} label="Customers owe" value={summary.customersOweNow} chart={<Link href="/customers?show=owing" className="inline-flex min-h-9 items-center gap-1 font-semibold text-brand hover:underline">See who <Icon name="right" className="size-4" /></Link>} />
           </div>
           <Card title="Cash flow" order={5} className="@2xl:col-span-2 @5xl:col-span-8">
             <CashFlow days={days} currency={ctx.business.currency} />
@@ -172,7 +181,7 @@ export default async function OverviewPage() {
   );
 }
 
-function Tile({ label, value, change = null, since, lowerIsBetter = false, chart, order }: {
+function Tile({ label, value, change = null, since, lowerIsBetter = false, chart, order, room }: {
   label: string;
   value: Money;
   change?: number | null;
@@ -180,12 +189,13 @@ function Tile({ label, value, change = null, since, lowerIsBetter = false, chart
   lowerIsBetter?: boolean;
   chart: ReactNode;
   order: number;
+  room: number;
 }) {
   const good = change !== null && (lowerIsBetter ? change <= 0 : change >= 0);
   return (
-    <Card order={order} className="flex flex-col [&>div]:@container [&>div]:flex [&>div]:flex-1 [&>div]:flex-col [&>div]:p-3.5! sm:[&>div]:p-4!">
+    <Card order={order} className="transition-[border-color,box-shadow] duration-200 hover:border-line-strong/60 flex flex-col [&>div]:@container [&>div]:flex [&>div]:flex-1 [&>div]:flex-col [&>div]:p-3.5! sm:[&>div]:p-4!">
       <h2 className="text-sm text-muted">{label}</h2>
-      <Figure fit={1.375} value={value.display} className="mt-0.5" />
+      <Figure fit={1.375} room={room} value={value.display} className="mt-0.5" />
       <p className="mt-0.5 min-h-[1.125rem] text-xs text-muted">
         {change !== null && since && (
           <>

@@ -48,7 +48,7 @@ export function CashFlow({ days, currency }: { days: Day[]; currency: string }) 
           <li className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[3px] bg-in" />Money in</li>
           <li className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-[3px] bg-out" />Money out</li>
         </ul>
-        <div className="flex flex-1 items-center justify-end gap-1.5 sm:flex-none">
+        <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
           <Segmented label="Period" options={RANGES} value={range} onChange={(next) => { setRange(next); setActive(null); }} className="flex-1 sm:flex-none" />
           <IconButton name={table ? "chart" : "table"} label={table ? "Show as a chart" : "Show as a table"} onClick={() => setTable(!table)} />
         </div>

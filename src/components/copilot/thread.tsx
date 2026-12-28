@@ -8,6 +8,7 @@ import { Mark } from "@/components/brand";
 import { Icon } from "@/components/icons";
 import { useUi } from "@/components/shell/ui-state";
 import { IconButton } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/states";
 import { type Reply, useCopilot } from "./provider";
 
 export const SUGGESTIONS = ["How is this month going?", "Who owes us money?", "What should I restock?", "Record 2 bags of rice sold for cash"];
@@ -62,7 +63,13 @@ function Answer({ reply, live }: { reply: Reply; live: boolean }) {
             ))}
           </ul>
         )}
-        {waiting && <p className="text-muted">{reply.steps.length ? "Reading the results" : "Checking your records"}</p>}
+        {waiting && (
+          <div className="space-y-2.5">
+            <p className="text-muted">{reply.steps.length ? "Reading the results" : "Checking your records"}</p>
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        )}
         {reply.text && <div className="space-y-2.5 break-words"><Prose text={reply.text} /></div>}
         {reply.unverified.length > 0 && (
           <p className="flex gap-2 rounded-control bg-warn-soft px-3 py-2 text-sm text-warn">

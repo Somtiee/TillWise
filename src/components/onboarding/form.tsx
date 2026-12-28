@@ -1,12 +1,15 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useMemo, useState } from "react";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Mark } from "@/components/brand";
 import { Icon, type IconName } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { AmountField } from "@/components/ui/field";
 import { CATEGORIES } from "@/core/business-categories";
 import { COUNTRIES, CURRENCIES, countryOf } from "@/core/countries";
+import { formatAmount, money, parseAmount } from "@/core/money";
 
 /** The complete form state, built up a step at a time but submitted all at once at the end. */
 interface Draft {
@@ -22,7 +25,12 @@ const STEPS = ["Name your business", "What do you do?", "Where you trade", "How 
 
 export function OnboardingForm({ defaultName, email }: { defaultName: string; email: string }) {
   const router = useRouter();
-  const [step, setStep] = useState(0);
+  const [step, setPlace] = useState(0);
+  const [back, setBack] = useState(false);
+  function setStep(next: number) {
+    setBack(next < step);
+    setPlace(next);
+  }
   const [draft, setDraft] = useState<Draft>({
     name: defaultName,
     category: "",
@@ -67,16 +75,23 @@ export function OnboardingForm({ defaultName, email }: { defaultName: string; em
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-6">
+    <MotionConfig reducedMotion="user">
+    <div className="grid gap-10 @3xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] @3xl:gap-14">
+    <form onSubmit={submit} className="@container grid content-start gap-6">
       <Progress step={step} total={STEPS.length} />
-      <div className="relative min-h-80">
-        <AnimatePresence mode="wait">
+      <div className="min-h-80">
+        <AnimatePresence mode="wait" initial={false} custom={back}>
           <motion.section
             key={step}
-            initial={{ opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -24 }}
-            transition={{ duration: 0.22, ease: [0.3, 0.7, 0.3, 1] }}
+            custom={back}
+            variants={{
+              enter: (reverse: boolean) => ({ opacity: 0, x: reverse ? -28 : 28 }),
+              here: { opacity: 1, x: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } },
+              leave: (reverse: boolean) => ({ opacity: 0, x: reverse ? 20 : -20, transition: { duration: 0.12 } }),
+            }}
+            initial="enter"
+            animate="here"
+            exit="leave"
             className="grid gap-4"
             aria-label={STEPS[step]}
           >
@@ -88,20 +103,16 @@ export function OnboardingForm({ defaultName, email }: { defaultName: string; em
         </AnimatePresence>
       </div>
       {error && (
-        <p role="alert" className="rounded-control border border-danger-soft bg-danger-soft px-4 py-3 text-danger">
+        <p role="alert" className="rise rounded-control border border-danger-soft bg-danger-soft px-4 py-3 text-danger">
           {error}
         </p>
       )}
       <div className="mt-2 flex items-center justify-between gap-3">
         <div>
           {step > 0 ? (
-            <button type="button" onClick={() => setStep(step - 1)} className="text-sm text-muted hover:text-ink">
-              ← Back
-            </button>
+            <Button variant="ghost" onClick={() => setStep(step - 1)} className="-ml-4">Back</Button>
           ) : (
-            <ButtonLink href="/welcome" variant="ghost" size="sm">
-              Sign in with a different account
-            </ButtonLink>
+            <span className="text-sm text-muted">Takes about a minute</span>
           )}
         </div>
         <Button type="submit" variant="primary" size="lg" disabled={!canNext} busy={saving}>
@@ -109,6 +120,37 @@ export function OnboardingForm({ defaultName, email }: { defaultName: string; em
         </Button>
       </div>
     </form>
+    <Receipt draft={draft} step={step} />
+    </div>
+    </MotionConfig>
+  );
+}
+
+/** The first receipt this till prints: the owner's own answers, a line at a time. */
+function Receipt({ draft, step }: { draft: Draft; step: number }) {
+  const lines = [
+    { label: "Trade", value: CATEGORIES.find((category) => category.value === draft.category)?.label ?? "", at: 1 },
+    { label: "Country", value: countryOf(draft.country)?.name ?? draft.country, at: 2 },
+    { label: "Currency", value: draft.currency, at: 2 },
+    { label: "You approve above", value: money(draft.preferences.approvalMinor, draft.currency).display, at: 3 },
+  ].filter((line) => line.value && step >= line.at);
+  return (
+    <aside aria-hidden className="hidden self-start rounded-card bg-till px-5 pt-5 pb-7 text-on-till @3xl:block">
+      <div className="flex items-center justify-between px-1"><p className="font-semibold">Your till</p><Mark className="size-6" /></div>
+      <div className="mt-4 h-3 rounded-full bg-till-slot shadow-[inset_0_2px_3px_rgb(0_0_0/0.45)]" />
+      <div className="-mt-1.5 overflow-hidden px-3">
+        <motion.div layout transition={{ type: "spring", stiffness: 260, damping: 32 }} className="torn animate-[print_1.15s_var(--curve-print)_backwards] bg-paper px-4 pt-7 pb-9 text-paper-ink">
+          <motion.p layout="position" className="display text-xl break-words">{draft.name.trim() || "Your business"}</motion.p>
+          <dl className="mt-4 space-y-2">
+            {lines.map((line) => (
+              <motion.div layout="position" key={line.label} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="flex items-baseline gap-2 text-sm">
+                <dt className="text-paper-muted">{line.label}</dt><span className="leader" /><dd className="text-right font-semibold">{line.value}</dd>
+              </motion.div>
+            ))}
+          </dl>
+        </motion.div>
+      </div>
+    </aside>
   );
 }
 
@@ -119,7 +161,7 @@ function Progress({ step, total }: { step: number; total: number }) {
         <p className="text-xs font-semibold text-muted uppercase">
           Step {step + 1} of {total}
         </p>
-        <h1 className="display mt-1 text-[clamp(1.6rem,3.5vw,2.25rem)]">{STEPS[step]}</h1>
+        <h1 className="display mt-1 text-[clamp(1.6rem,3.5vw,2.25rem)] leading-tight">{STEPS[step]}</h1>
       </div>
       <ol className="flex gap-1.5" aria-hidden>
         {STEPS.map((label, index) => (
@@ -149,9 +191,8 @@ function NameStep({ draft, update, email }: { draft: Draft; update: (p: Partial<
           autoFocus
           maxLength={80}
           placeholder="e.g. Kora Provisions"
-          className="h-12 w-full rounded-control border border-line-strong/60 bg-surface px-4 text-lg transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none"
+          className="h-12 w-full rounded-control border border-line-strong/60 bg-surface px-4 text-lg transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger"
         />
-        <span className="text-xs text-muted">You can rename it any time in Settings.</span>
       </label>
     </div>
   );
@@ -161,7 +202,7 @@ function CategoryStep({ draft, update }: { draft: Draft; update: (p: Partial<Dra
   return (
     <div>
       <p className="mb-4 text-muted">
-        We match the entry screens, defaults and copy to the kind of business you run. Pick what fits best.
+        Pick what fits best.
       </p>
       <ul className="grid gap-2 @sm:grid-cols-2">
         {CATEGORIES.map((category) => {
@@ -171,7 +212,7 @@ function CategoryStep({ draft, update }: { draft: Draft; update: (p: Partial<Dra
               <button
                 type="button"
                 onClick={() => update({ category: category.value })}
-                className={`grow flex w-full items-start gap-3 rounded-control border px-4 py-3 text-left transition-colors ${
+                className={`press flex h-full w-full items-start gap-3 rounded-control border px-4 py-3 text-left ${
                   selected ? "border-brand bg-brand-soft" : "border-line bg-raised hover:border-line-strong"
                 }`}
                 aria-pressed={selected}
@@ -203,7 +244,7 @@ function PlaceStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>
               const next = countryOf(event.target.value);
               update({ country: event.target.value, currency: next?.currency ?? draft.currency });
             }}
-            className="h-11 rounded-control border border-line-strong/60 bg-surface px-3 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none"
+            className="h-11 rounded-control border border-line-strong/60 bg-surface px-3 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger"
           >
             {COUNTRIES.map((country) => (
               <option key={country.code} value={country.code}>
@@ -217,7 +258,7 @@ function PlaceStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>
           <select
             value={draft.currency}
             onChange={(event) => update({ currency: event.target.value })}
-            className="h-11 rounded-control border border-line-strong/60 bg-surface px-3 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none"
+            className="h-11 rounded-control border border-line-strong/60 bg-surface px-3 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger"
           >
             {CURRENCIES.map((code) => (
               <option key={code} value={code}>
@@ -237,7 +278,7 @@ function PlaceStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>
           rows={3}
           maxLength={400}
           placeholder="Shop number, street, town"
-          className="w-full rounded-control border border-line-strong/60 bg-surface px-3 py-2 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none"
+          className="w-full rounded-control border border-line-strong/60 bg-surface px-3 py-2 focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger"
         />
       </label>
     </div>
@@ -245,7 +286,16 @@ function PlaceStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>
 }
 
 function WorkStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>) => void }) {
-  const amount = (draft.preferences.approvalMinor / 100).toFixed(2);
+  // The text stays as typed. Only an amount that parses for this currency changes the limit.
+  const [amount, setAmount] = useState(() => formatAmount(draft.preferences.approvalMinor, draft.currency));
+  function change(text: string) {
+    setAmount(text);
+    try {
+      update({ preferences: { ...draft.preferences, approvalMinor: parseAmount(text, draft.currency) } });
+    } catch {
+      // Half-typed, such as "200.". The last good value stands until it parses.
+    }
+  }
   return (
     <div className="grid gap-4">
       <p className="text-muted">A couple of defaults. We keep them conservative so your money stays safe.</p>
@@ -268,31 +318,14 @@ function WorkStep({ draft, update }: { draft: Draft; update: (p: Partial<Draft>)
         </label>
       </div>
       <div className="rounded-control border border-line bg-raised p-4">
-        <label className="flex flex-col gap-2 @sm:flex-row @sm:items-end">
-          <span className="flex-1">
-            <span className="block font-semibold">Owner approves expenses above</span>
-            <span className="block text-sm text-muted">
-              Staff can record small expenses immediately. Anything above this needs a quick yes from an owner.
-            </span>
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="font-mono text-sm text-muted">{draft.currency}</span>
-            <input
-              inputMode="decimal"
-              value={amount}
-              onChange={(event) => {
-                const next = Math.round(Number.parseFloat(event.target.value || "0") * 100);
-                if (Number.isFinite(next) && next >= 0)
-                  update({ preferences: { ...draft.preferences, approvalMinor: next } });
-              }}
-              className="h-11 w-28 rounded-control border border-line-strong/60 bg-surface px-3 text-right tabular-nums focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none"
-            />
-          </span>
-        </label>
+        <AmountField
+          label={`Owner approves expenses above (${draft.currency})`}
+          hint="Staff can record smaller expenses straight away. Anything above this waits for an owner."
+          value={amount}
+          onValue={change}
+          onBlur={() => setAmount(formatAmount(draft.preferences.approvalMinor, draft.currency))}
+        />
       </div>
-      <p className="text-sm text-muted">
-        Settings, team members and tax categories wait for you inside. This takes you there.
-      </p>
     </div>
   );
 }

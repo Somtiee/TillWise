@@ -5,12 +5,13 @@ import type { CSSProperties } from "react";
  * no arithmetic and always comes to rest on exactly the figure it was given.
  *
  * `fit` is the largest size in rem. Long figures shrink to stay on one line inside the nearest @container.
+ * `room` is the length to size for, so that figures side by side can share the size of the longest.
  */
-export function Figure({ value, className = "", fit }: { value: string; className?: string; fit?: number }) {
+export function Figure({ value, className = "", fit, room = 0 }: { value: string; className?: string; fit?: number; room?: number }) {
   const point = value.search(/\.\d+$/);
   const characters = [...value];
   return (
-    <span className={`figures inline-block whitespace-nowrap ${className}`} style={fit ? { fontSize: `min(${fit}rem, ${(155 / characters.length).toFixed(1)}cqi)` } : undefined}>
+    <span className={`figures inline-block whitespace-nowrap ${className}`} style={fit ? { fontSize: `min(${fit}rem, ${(155 / Math.max(room, characters.length)).toFixed(1)}cqi)` } : undefined}>
       <span className="sr-only">{value}</span>
       <span aria-hidden className="select-none">
         {characters.map((character, index) => {

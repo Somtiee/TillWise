@@ -26,7 +26,7 @@ export function CopilotPanel() {
           <Dialog.Portal forceMount>
             {!docked && (
               <Dialog.Overlay asChild forceMount>
-                <motion.div className="fixed inset-0 z-50 bg-[#0a0d22]/55" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
+                <motion.div className="fixed inset-0 z-50 bg-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
               </Dialog.Overlay>
             )}
             <Dialog.Content asChild forceMount aria-describedby={undefined} onInteractOutside={(event) => docked && event.preventDefault()}>

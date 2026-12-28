@@ -26,7 +26,7 @@ export function Sheet({ open, onOpenChange, title, description, children, footer
           <Dialog.Portal forceMount>
             <Dialog.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-[#0a0d22]/55"
+                className="fixed inset-0 z-50 bg-scrim"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, transition: { duration: 0.2 } }}
                 exit={{ opacity: 0, transition: { duration: 0.16 } }}

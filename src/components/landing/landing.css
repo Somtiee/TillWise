@@ -1,0 +1,108 @@
+/*
+ * The public page. Movement here is CSS: transitions between states, and scroll-driven animations that run off the
+ * main thread. Browsers without scroll timelines, and people who prefer reduced motion, get the finished layout.
+ */
+.landing { overflow-x: clip; }
+.landing-h { font-stretch: 118%; font-weight: 720; letter-spacing: -0.035em; line-height: 0.98; text-wrap: balance; }
+.landing-grid { width: min(100% - 2.5rem, 78rem); margin-inline: auto; }
+@media (min-width: 640px) { .landing-grid { width: min(100% - 5rem, 78rem); } }
+.landing section[id] { scroll-margin-top: 4rem; }
+
+/* ---------- Header: clear over the blue, solid once the page moves ---------- */
+.landing-header { color: var(--on-till); transition: background-color 240ms, color 240ms, box-shadow 240ms; }
+.landing-header[data-solid="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 0 var(--line); }
+.landing-link { position: relative; padding: 0.5rem 0; font-weight: 550; }
+.landing-link::after {
+  content: ""; position: absolute; inset: auto 0 0.3rem; height: 2px; background: currentColor;
+  transform: scaleX(0); transform-origin: right; transition: transform 320ms var(--curve-out);
+}
+.landing-link:hover::after, .landing-link:focus-visible::after { transform: scaleX(1); transform-origin: left; }
+.landing-menu { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 320ms var(--curve-out), visibility 0s 320ms; }
+.landing-menu[data-open="true"] { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows 320ms var(--curve-out); }
+
+/* ---------- Hero ---------- */
+.line-print { display: block; overflow: clip; overflow-clip-margin: 0.02em; padding-bottom: 0.14em; margin-bottom: -0.14em; }
+.line-print > span { display: block; animation: line-print 900ms var(--curve-out) backwards; animation-delay: calc(var(--i) * 110ms + 60ms); }
+@keyframes line-print { from { transform: translateY(105%); } }
+
+/* The engraved wave pattern found on cheques and receipt books. */
+.guilloche { animation: drift 48s linear infinite; }
+@keyframes drift { to { transform: translateX(-50%); } }
+
+/* Clipped at the slot only, so the sheet's shadow and the slips beside it are free to spread. */
+.feed-window { clip-path: inset(0 -100vw -100vh -100vw); }
+.feed-sheet { animation: feed-sheet 1500ms var(--curve-print) 350ms backwards; }
+@keyframes feed-sheet { from { transform: translateY(-102%); } }
+
+.slip { transition: opacity 420ms var(--curve-out), transform 620ms var(--curve-out); }
+.slip[data-on="false"] { opacity: 0; transform: translate(var(--from-x, 0), var(--from-y, 26px)) rotate(var(--from-r, 0deg)); }
+.slip[data-on="torn"] { opacity: 0; transform: translate(14px, 64px) rotate(7deg); transition: opacity 380ms 120ms var(--curve-in), transform 500ms var(--curve-in); }
+
+.meter { transform-origin: left; transition: transform 900ms var(--curve-out), background-color 300ms; }
+.bar { transform-origin: bottom; transition: transform 900ms var(--curve-out); }
+.flash { animation: flash 1100ms var(--curve-out); }
+@keyframes flash { from { background: var(--brand-soft); } }
+
+/* ---------- Command centre ---------- */
+.question { transition: color 200ms, padding-left 380ms var(--curve-out); }
+.question::before {
+  content: ""; position: absolute; left: 0; top: 50%; width: 1.75rem; height: 0.4rem; margin-top: -0.2rem; background: var(--brand);
+  transform: scaleX(0); transform-origin: left; transition: transform 380ms var(--curve-out);
+}
+.question[aria-selected="true"] { padding-left: 2.75rem; color: var(--ink); }
+.question[aria-selected="true"]::before { transform: scaleX(1); }
+
+/* ---------- Carbon copies ---------- */
+.copies { display: grid; gap: 1rem; }
+.copy { position: sticky; top: calc(5.5rem + var(--n) * 0.875rem); }
+@media (min-width: 1024px) {
+  .copies { grid-template-columns: repeat(5, 1fr); gap: 0; }
+  .copy { --z: calc(5 - var(--n)); position: relative; top: auto; margin-right: -1.5rem; translate: 0 calc(var(--n) * 1.1rem); transition: translate 380ms var(--curve-out); }
+  .copy:last-child { margin-right: 0; }
+  .copy:hover { translate: 0 calc(var(--n) * 1.1rem - 0.9rem); }
+}
+
+/* ---------- Paperwork ---------- */
+.scan { opacity: 0; }
+[data-seen="true"] .scan { animation: scan 2600ms var(--curve-print) 300ms both; }
+@keyframes scan { 0% { opacity: 0; top: 0; } 8%, 90% { opacity: 1; } 100% { opacity: 0; top: 96%; } }
+.read { transition: background-color 200ms, box-shadow 200ms; }
+.read[data-lit="true"] { background: var(--brand-soft); box-shadow: 0 0 0 4px var(--brand-soft); color: var(--brand); }
+[data-paper] .read[data-lit="true"] { color: var(--paper-ink); --lit: color-mix(in oklab, var(--paper), var(--brand) 18%); background: var(--lit); box-shadow: 0 0 0 4px var(--lit); }
+.found { opacity: 0; transform: translateX(-20px); transition: opacity 420ms, transform 620ms var(--curve-out); transition-delay: calc(var(--i) * 420ms + 650ms); }
+[data-seen="true"] .found { opacity: 1; transform: none; }
+
+/* ---------- Copilot ---------- */
+.say { animation: rise 520ms var(--curve-out) backwards; animation-delay: var(--wait, 0ms); }
+.tear { animation: tear 420ms var(--curve-in) forwards; }
+@keyframes tear { to { opacity: 0; transform: translate(12px, 48px) rotate(6deg); } }
+
+/* ---------- Reports ---------- */
+.report { transition: transform 620ms var(--curve-out), opacity 300ms; transform-origin: 50% 100%; }
+.report[data-depth="1"] { transform: translate(5%, -4%) rotate(2.4deg) scale(0.97); }
+.report[data-depth="2"] { transform: translate(-5%, -6.5%) rotate(-3deg) scale(0.94); }
+
+/* Only the top sheet is legible; the ones beneath are blank edges. */
+.report article > * { transition: opacity 260ms; }
+.report:not([data-depth="0"]) article > * { opacity: 0; }
+
+.closing-slip { animation: print 1100ms var(--curve-print) backwards; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .reveal { animation: rise linear backwards; animation-timeline: view(); animation-range: entry 0% cover 24%; }
+    .drift-up { animation: drift-up linear both; animation-timeline: scroll(root); animation-range: 0 100vh; }
+    .hero-words { animation: hero-words linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+    @media (min-width: 768px) { .tape-run { animation: tape-run linear both; animation-timeline: view(); animation-range: entry 0% cover 32%; } }
+    .closing-slip { animation: print linear backwards; animation-timeline: view(); animation-range: entry 30% cover 45%; }
+    @media (min-width: 1024px) {
+      .copies { view-timeline: --copies block; }
+      .copy { animation: fan linear both; animation-timeline: --copies; animation-range: entry 10% cover 34%; }
+    }
+  }
+}
+@keyframes drift-up { to { translate: 0 var(--drift, -60px); } }
+@keyframes hero-words { to { translate: 0 90px; opacity: 0.25; } }
+@keyframes tape-run { from { transform: translateX(-38%); } to { transform: none; } }
+/* Each copy starts squarely under the first sheet, five columns wide in all. */
+@keyframes fan { from { transform: translateX(calc(var(--n) * -92%)); } to { transform: none; } }

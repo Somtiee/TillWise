@@ -40,9 +40,18 @@ export function Skeleton({ className = "" }: { className?: string }) {
 
 /**
  * Everything inside is presentation data from src/sample. The hatched frame and the label keep it from ever
- * being mistaken for the business's own records.
+ * being mistaken for the business's own records. `showcase` is for the public page, where there are no records
+ * to confuse it with: the label stays and the frame goes.
  */
-export function SampleFrame({ module, children }: { module: string; children: ReactNode }) {
+export function SampleFrame({ module, showcase = false, className = "", children }: { module: string; showcase?: boolean; className?: string; children: ReactNode }) {
+  if (showcase) {
+    return (
+      <section aria-label={`Sample ${module}`} className={className}>
+        {children}
+        <p className="mt-4 text-sm opacity-75">Sample data from an invented shop.</p>
+      </section>
+    );
+  }
   return (
     <section
       aria-label={`Sample ${module}`}

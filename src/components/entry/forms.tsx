@@ -44,7 +44,7 @@ export function EntrySheet({ open, close, title, description, submitLabel, busy,
       footer={
         <>
           {error && (
-            <p role="alert" className="mb-3 flex gap-2 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
+            <p key={error} role="alert" className="mb-3 flex animate-[rise_300ms_var(--curve-out),nudge_360ms_120ms] gap-2 rounded-control bg-danger-soft px-3 py-2 text-sm text-danger">
               <Icon name="alert" className="mt-0.5 size-4" />
               <span className="whitespace-pre-line">{error}</span>
             </p>

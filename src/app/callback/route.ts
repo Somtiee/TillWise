@@ -25,6 +25,11 @@ export async function GET(request: NextRequest) {
       const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined;
       await upsertUser({ workosUserId: user.id, email: user.email, name });
     },
+    // A cancelled, expired or replayed sign-in goes back to the welcome page with a reason, not to an error page.
+    onError: ({ error }) => {
+      console.error("Sign-in callback failed:", error instanceof Error ? error.message : "unknown error");
+      return NextResponse.redirect(new URL("/welcome?reason=sign-in-failed", process.env.APP_URL ?? request.url));
+    },
   });
   return handler(request);
 }

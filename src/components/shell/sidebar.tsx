@@ -20,7 +20,10 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
     <nav aria-label="Main">
       <ul className="relative space-y-0.5">
         {/* Rows are 2.75rem tall with a 0.125rem gap. */}
-        <li aria-hidden className={`absolute inset-x-0 top-0 h-11 rounded-control bg-brand-soft transition-[transform,opacity] duration-350 ease-out ${active < 0 ? "opacity-0" : ""}`} style={{ transform: `translateY(${Math.max(active, 0) * 2.875}rem)` }} />
+        <li aria-hidden className={`absolute inset-x-0 top-0 h-11 rounded-control bg-brand-soft transition-[transform,opacity] duration-350 ease-out ${active < 0 ? "opacity-0" : ""}`} style={{ transform: `translateY(${Math.max(active, 0) * 2.875}rem)` }}>
+          {/* The same square tick the phone tab bar uses. */}
+          <span className="absolute top-3 -left-3 h-5 w-[3px] bg-brand" />
+        </li>
         {NAV.map((item) => {
           const current = isCurrent(item.href, path);
           return (
@@ -32,9 +35,9 @@ export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean
                   onClick={onNavigate}
                   aria-current={current ? "page" : undefined}
                   aria-label={collapsed ? item.label : undefined}
-                  className={`press relative flex h-11 items-center gap-3 rounded-control px-3 font-medium ${current ? "text-brand" : "text-muted hover:bg-sunken hover:text-ink"}`}
+                  className={`group press relative flex h-11 items-center gap-3 rounded-control px-3 font-medium ${current ? "text-brand" : "text-muted hover:bg-sunken hover:text-ink"}`}
                 >
-                  <NavIcon name={item.icon} className="relative size-5" />
+                  <NavIcon name={item.icon} className="relative size-5 transition-transform duration-200 ease-out group-hover:scale-110" />
                   <span className={`relative truncate transition-opacity duration-200 ${collapsed ? "opacity-0" : ""} ${current ? "font-semibold" : ""}`}>{item.label}</span>
                 </Link>
               </Tip>

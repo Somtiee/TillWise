@@ -28,6 +28,8 @@ const PATHS = {
   sidebar: "M3.5 5h17v14h-17zM9.5 5v14",
   send: "M12 20V5.5M6 11l6-6 6 6",
   stop: "M7 7h10v10H7z",
+  pause: "M8.5 6v12M15.5 6v12",
+  play: "M8 5.5v13l10.5-6.5z",
   mic: "M12 14.5a3 3 0 0 0 3-3v-5a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3",
   upload: "M12 15.5V4.5M7 9l5-5 5 5M4 15v5h16v-5",
   check: "M5 12.5l4.5 4.5L19 7.5",

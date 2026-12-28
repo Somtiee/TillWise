@@ -2,7 +2,7 @@
 
 The interface is a **till and its receipt book**. Carbon-blue ink is the brand, the pink duplicate slip means money going out or
 something still waiting on a person, and paper has a torn edge. That idea is spent in a few places (the till tape, approval
-slips, the logo). Everything else stays quiet.
+slips, the logo, the public page and the onboarding receipt). Everything else stays quiet.
 
 ## Where things are
 
@@ -16,6 +16,7 @@ slips, the logo). Everything else stays quiet.
 | Shell: sidebar, top bar, tab bar, drawer, search, theme | `src/components/shell` |
 | Entry sheets | `src/components/entry` |
 | Copilot panel, page and conversation | `src/components/copilot` |
+| Public page: hero scene, sections, scroll movement | `src/app/welcome`, `src/components/landing` |
 
 ## Rules
 
@@ -27,4 +28,10 @@ slips, the logo). Everything else stays quiet.
 - **Phones:** lists replace tables, sheets replace dialogs, and the + in the tab bar holds the main actions. Touch targets are 44px.
 - **Motion:** one curve in, one out, under 600ms for anything that follows a tap. Pages wrap themselves in `<Page>` and links pass
   `transitionTypes` so movement matches the menu. Nothing waits for an animation, and reduced motion turns all of it off.
-- **Sample data:** lives in `src/sample/data.ts`, is shown only inside `<SampleFrame>`, and is deleted when its module arrives.
+- **Public page motion:** scroll movement is CSS scroll timelines, off the main thread, and the page is complete without them.
+  Motion (`motion/react`) is used where something enters, leaves or is dragged. The looping hero scene has a pause control and
+  stops when it is off screen.
+- **Public page claims:** a section about something that is not built carries a "Coming next" chip. Remove it when the real
+  thing works, not before. No testimonials, customer counts or partner logos that are not real.
+- **Sample data:** lives in `src/sample`, is shown only inside `<SampleFrame>`, and is deleted when its module arrives. The public page
+  uses `src/sample/landing.ts` with `<SampleFrame showcase>`; `tests/landing-sample.test.ts` checks that its figures add up.

@@ -19,8 +19,9 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
 | Interface: shell, overview, sales, expenses, stock, customers | Working on real records, checked from 360px to 1920px |
 | Suppliers, Documents and Reports pages | Labelled sample data only. No module behind them yet |
-| Fly.io Sprite deployment | Not started |
-| WorkOS sign-in | Code done. Signs in with Google via AuthKit; tested with the dev stub. Dashboard config still needed |
+| Public page | Live. Illustrations are labelled sample data; paperwork, reports and suppliers are marked "Coming next" |
+| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. No connector attached yet. Restart after idling not tested |
+| WorkOS sign-in | Configured on the Sprite. The redirect to WorkOS works; a completed Google sign-in is not confirmed yet |
 | Box, Pinecone, Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)

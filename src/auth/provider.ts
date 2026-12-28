@@ -54,7 +54,9 @@ export async function getIdentity(): Promise<Identity | null> {
   let session: Awaited<ReturnType<typeof withAuth>>;
   try {
     session = await withAuth();
-  } catch {
+  } catch (error) {
+    // Treated as signed out, but never silently: a real fault here would otherwise look like a sign-in loop.
+    console.error("Could not read the session:", error instanceof Error ? error.message : "unknown error");
     return null;
   }
   if (!session.user) return null;
