@@ -15,9 +15,9 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Integration | Status |
 |---|---|
 | Postgres: schema, isolation, approvals, audit | Working, covered by tests |
-| Operations manager in test mode (answers, evidence, drafts with previews, history) | Working from real records without AI, covered by tests. See [COPILOT.md](COPILOT.md) |
+| Operations manager in test mode (answers, evidence, drafts with previews, history) | Working from real records without AI, covered by tests. Questions, drafts, cancel, confirm and history passed on the live site on 2026-12-29, in the demo shop. See [COPILOT.md](COPILOT.md) |
 | Claude: adapter, tool loop, streaming, failure states | Tested against a stand-in server only. No connector attached and no real call yet: it needs a paid Claude organisation, which the owner has not authorised |
-| Sprites connector gateway | Its list was read from the real Sprite on 2026-12-28: 0 connected, 0 restricted. No request has gone through a connector |
+| Sprites connector gateway | Its list was read from the real Sprite on 2026-12-29: 0 connected, 0 restricted. No request has gone through a connector |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
 | Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. The owner journey passed on the live site on 2026-12-28, in the demo shop |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |

@@ -3,7 +3,7 @@
 It answers from the business's own records, shows what each answer rests on, and drafts entries for a person to confirm. It works
 with or without an AI model.
 
-## Status, checked on the live Sprite on 28 December 2026
+## Status, checked on the live Sprite on 29 December 2026
 
 | Question | Answer |
 |---|---|
