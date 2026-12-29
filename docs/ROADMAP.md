@@ -31,7 +31,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
 | Box: folders, upload, versions, download, checks, moving files in | **Not configured.** Written and tested against a stand-in only. On 2026-12-29 the live Sprite's gateway listed it as available, not connected. See [DOCUMENTS.md](DOCUMENTS.md) |
 | Pinecone: indexing and search by meaning | **Not configured.** Written and tested against a stand-in only. On 2026-12-29 the gateway listed it as available, not connected |
-| Search inside documents by number and words, with the passage and page | Working on real files, covered by tests |
+| Search inside documents by number and words, with the passage and page | Working on real files, covered by tests. Checked on the live site on 2026-12-29, in the demo shop: a search showed the passage and page, and Gemini answered a question from an invoice, naming the file and page |
 | Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)
