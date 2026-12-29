@@ -9,6 +9,7 @@
  * - Financial rows are immutable once posted: corrections void the row and record a new one.
  *   Column-level grants in the security migration enforce this for the runtime role.
  */
+import type { Preview } from "@/core/preview";
 import type { TaxLine } from "@/core/sale-math";
 import type { Extraction } from "@/documents/extraction";
 import type { ImportSettings, ImportSheet } from "@/imports/types";
@@ -1069,7 +1070,10 @@ export const conversations = pgTable(
   (t) => [unique("conversations_tenant_key").on(t.businessId, t.id)],
 );
 
-/** Verbatim model transcript. Append-only: the API rejects histories whose thinking blocks were edited. */
+/**
+ * Append-only: the API rejects histories whose thinking blocks were edited. `content` of rows written for Claude is the
+ * verbatim transcript. Rows of answers TILLWISE worked out itself are never sent to a model.
+ */
 export const messages = pgTable(
   "messages",
   {
@@ -1079,9 +1083,14 @@ export const messages = pgTable(
     position: integer("position").notNull(),
     role: messageRoleEnum("role").notNull(),
     content: jsonb("content").notNull(),
+    /** Who answered: "model" is Claude, "records" is TILLWISE from its own figures, "test" is a fixed reply. */
+    engine: text("engine").$type<"model" | "records" | "test">().notNull().default("model"),
+    /** What the person saw. Empty on the steps in between. */
+    shown: jsonb("shown"),
     createdAt: createdAt(),
   },
   (t) => [
+    check("messages_engine_known", sql`${t.engine} in ('model', 'records', 'test')`),
     unique("messages_position_key").on(t.businessId, t.conversationId, t.position),
     tenantFk("messages_conversation_fk", [t.businessId, t.conversationId], conversations),
   ],
@@ -1096,6 +1105,12 @@ export const memories = pgTable("memories", {
   createdAt: createdAt(),
 });
 
+/** Questions sent to a paid model each day, for the whole app. Written only through app_count_paid_question. */
+export const paidQuestions = pgTable("paid_questions", {
+  day: date("day").primaryKey(),
+  total: integer("total").notNull(),
+});
+
 // ── Control plane: approvals, audit, idempotency, notifications ──────────────
 
 export const approvals = pgTable(
@@ -1106,6 +1121,8 @@ export const approvals = pgTable(
     command: text("command").notNull(),
     input: jsonb("input").notNull(),
     summary: text("summary").notNull(),
+    /** What would change, worked out by trying it and undoing it. See src/core/preview.ts. */
+    preview: jsonb("preview").$type<Preview>(),
     /** "confirm": the requester may confirm their own request. "owner": only an owner may. */
     level: approvalLevelEnum("level").notNull(),
     status: approvalStatusEnum("status").notNull().default("pending"),

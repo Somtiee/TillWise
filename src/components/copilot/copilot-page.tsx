@@ -6,12 +6,13 @@ import { Thread } from "./thread";
 
 /** The same conversation as the side panel, with the whole page to itself. */
 export function CopilotPage() {
-  const { messages, reset } = useCopilot();
+  const { messages, reset, history, setHistory } = useCopilot();
   return (
-    <div className="flex h-[calc(100dvh-var(--topbar)-1px-var(--tabbar)-env(safe-area-inset-bottom)-env(safe-area-inset-top))] flex-col lg:h-[calc(100dvh-var(--topbar)-1px)]">
-      <header className={messages.length ? "flex items-center justify-between gap-3 border-b border-line px-4 py-2 sm:px-6" : "sr-only"}>
-        <h1 className="font-semibold">AI Copilot</h1>
-        {messages.length > 0 && <Button variant="ghost" size="sm" icon="plus" onClick={reset}>New chat</Button>}
+    <div className="flex h-full flex-col">
+      <header className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 sm:px-6">
+        <h1 className="min-w-0 flex-1 truncate font-semibold">Operations manager</h1>
+        <Button variant="ghost" size="sm" icon="clock" aria-pressed={history} onClick={() => setHistory(!history)}>Earlier</Button>
+        {messages.length > 0 && <Button variant="ghost" size="sm" icon="plus" onClick={reset}>New</Button>}
       </header>
       <div className="min-h-0 flex-1"><Thread roomy /></div>
     </div>

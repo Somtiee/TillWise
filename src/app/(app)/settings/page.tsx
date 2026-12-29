@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { dailyLimit, type ProviderStatus, providerStatus, STATE_LABELS } from "@/agent/provider";
 import { BusinessCard, type BusinessDetails } from "@/components/business-details";
 import { businessDetails } from "@/modules/profile";
 import { storageStatus } from "@/storage";
 import { Page } from "@/components/shell/page";
 import { ThemeControl } from "@/components/shell/theme";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, PageHeader } from "@/components/ui/card";
 import { Chip } from "@/components/ui/states";
 import { type CategoryRow, CategoryList, type TaxRow, TaxList } from "@/components/settings-lists";
@@ -19,21 +21,48 @@ export const metadata: Metadata = { title: "Settings" };
 
 /** Update a line here only after a real call to the real service has succeeded (see docs/ROADMAP.md). */
 const CONNECTIONS = [
-  { name: "Claude", use: "Answers questions and drafts entries" },
   { name: "WorkOS", use: "Google sign-in", works: true },
   { name: "Box", use: "Stores documents" },
   { name: "Pinecone", use: "Finds things by meaning in your documents" },
   { name: "Deepgram", use: "Turns speech into text" },
 ];
 
+/** The model behind the copilot, as the connector gateway reports it now. */
+function ModelRow({ status, isOwner }: { status: ProviderStatus; isOwner: boolean }) {
+  const connected = status.state === "connected";
+  const fine = connected && status.live;
+  return (
+    <li className="py-3 first:pt-0">
+      <div className="flex items-center justify-between gap-4">
+        <span><span className="block font-medium">{status.name}</span><span className="block text-sm text-muted">Writes the operations manager&rsquo;s answers</span></span>
+        <Chip tone={fine ? "ok" : "warn"} icon={fine ? "check" : undefined}>{connected && !status.live ? "Connected, switched off" : STATE_LABELS[status.state]}</Chip>
+      </div>
+      <p className="mt-2 text-sm text-pretty text-muted">{status.detail}{!status.live && " Meanwhile the operations manager works in test mode, from your records and without AI."}</p>
+      {isOwner && !status.live && (
+        <div className="mt-3 rounded-control bg-sunken px-3.5 py-3 text-sm">
+          <p className="font-semibold">To switch it on</p>
+          <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-pretty marker:text-muted">
+            <li>You need a Claude organisation that pays Anthropic for the API. A Claude chat subscription is not enough.</li>
+            <li>Link it to this server from Fly.io. Claude&rsquo;s own page then asks an admin to approve it. Set a monthly spending limit there.</li>
+            <li>Set <code className="font-semibold">COPILOT_PROVIDER=claude</code> on the server and restart it. TILLWISE asks no questions of the model before that.</li>
+          </ol>
+          <p className="mt-2 text-pretty text-muted">After that every question costs money. TILLWISE stops at {dailyLimit()} questions a day.</p>
+          {status.setupUrl && <ButtonLink href={status.setupUrl} target="_blank" rel="noreferrer" size="sm" className="mt-3">Open the Fly.io page</ButtonLink>}
+        </div>
+      )}
+    </li>
+  );
+}
+
 export default async function SettingsPage() {
   const ctx = await pageCtx();
   const { business, role } = ctx;
-  const [details, taxes, expenseCategories, productCategories] = await Promise.all([
+  const [details, taxes, expenseCategories, productCategories, model] = await Promise.all([
     runQuery(ctx, businessDetails, {}) as unknown as Promise<BusinessDetails>,
     runQuery(ctx, listTaxRates, {}) as unknown as Promise<TaxRow[]>,
     runQuery(ctx, listExpenseCategories, { includeHidden: true }) as unknown as Promise<CategoryRow[]>,
     runQuery(ctx, listProductCategories, {}) as unknown as Promise<CategoryRow[]>,
+    providerStatus(),
   ]);
   const storage = storageStatus();
   const facts = [
@@ -65,8 +94,9 @@ export default async function SettingsPage() {
         <Card title="Taxes on sales" order={3}><TaxList taxes={taxes} /></Card>
         {hasRole(role, "manager") && <Card title="Product categories" order={4}><CategoryList kind="product" rows={productCategories} /></Card>}
         {hasRole(role, "manager") && <Card title="Expense categories" order={5}><CategoryList kind="expense" rows={expenseCategories} /></Card>}
-        <Card title="Connections" order={6}>
+        <Card title={<span id="connections" className="scroll-mt-24">Connections</span>} order={6}>
           <ul className="divide-y divide-line">
+            <ModelRow status={model} isOwner={role === "owner"} />
             {CONNECTIONS.map((item) => (
               <li key={item.name} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                 <span><span className="block font-medium">{item.name}</span><span className="block text-sm text-muted">{item.use}</span></span>

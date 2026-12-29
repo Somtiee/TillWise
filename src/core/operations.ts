@@ -10,6 +10,7 @@ import { approvals, auditEvents, commandExecutions, notifications } from "@/db/s
 import { withTenant } from "@/db/tenant";
 import { type Ctx, hasRole, type Role, type TxCtx } from "./context";
 import { AppError } from "./errors";
+import { buildPreview, type Preview, visiblePreview } from "./preview";
 
 type Schema = z.ZodObject;
 export type Json = Record<string, unknown>;
@@ -51,8 +52,10 @@ export interface Command<S extends Schema = Schema> {
   copilot?: false;
   /** Called only by TILLWISE's own code, which has already checked something the caller cannot be trusted to say, such as where a file was stored. */
   internal?: true;
-  /** Touches money or stock. When the copilot asks for it, a person must confirm first. */
+  /** Touches money or stock. */
   financial: boolean;
+  /** Whatever the copilot asks for waits for a person. The one exception is work that changes no record and tells nobody. */
+  harmless?(input: z.output<S>): boolean;
   prepare(ctx: TxCtx, input: z.output<S>): Promise<Prepared<S>>;
   run(ctx: TxCtx, input: z.output<S>): Promise<{ result: Json; audit: AuditEntry }>;
 }
@@ -61,7 +64,7 @@ export type Operation = Query | Command;
 
 export type Outcome =
   | { status: "executed"; summary: string; result: Json }
-  | { status: "pending_approval"; approvalId: string; level: "confirm" | "owner"; summary: string; reason: string };
+  | { status: "pending_approval"; approvalId: string; level: "confirm" | "owner"; summary: string; reason: string; preview: Preview | null };
 
 export const defineQuery = <S extends Schema>(query: Omit<Query<S>, "kind">) =>
   ({ kind: "query", ...query }) as unknown as Query;
@@ -71,11 +74,11 @@ export const defineCommand = <S extends Schema>(command: Omit<Command<S>, "kind"
 /** The whole approval policy. Pure, so it can be read and tested in one place. */
 export function approvalLevel(
   ctx: Pick<Ctx, "role" | "via">,
-  command: Pick<Command, "financial">,
+  harmless: boolean,
   sensitive: string | null,
 ): "none" | "confirm" | "owner" {
   if (sensitive && ctx.role !== "owner") return "owner";
-  if (ctx.via === "agent" && command.financial) return "confirm";
+  if (ctx.via === "agent" && !harmless) return "confirm";
   return "none";
 }
 
@@ -144,13 +147,16 @@ export async function submitCommand(
     }
 
     const { input, summary, sensitive } = await command.prepare(txCtx, requested);
-    const level = approvalLevel(ctx, command, sensitive);
+    const level = approvalLevel(ctx, command.harmless?.(input) ?? false, sensitive);
     let outcome: Outcome;
     if (level === "none") {
       const { result, audit } = await command.run(txCtx, input);
       await writeAudit(txCtx, audit);
       outcome = { status: "executed", summary, result };
     } else {
+      // Tried as the person who will confirm it, because that is who it will run as.
+      const decider: TxCtx = { ...txCtx, via: "user", role: level === "owner" ? "owner" : ctx.role };
+      const preview = await buildPreview(decider, input, (trial) => command.run(trial, input));
       const [approval] = await tx
         .insert(approvals)
         .values({
@@ -158,6 +164,7 @@ export async function submitCommand(
           command: command.name,
           input,
           summary,
+          preview,
           level,
           requestedBy: ctx.userId,
           requestedVia: ctx.via,
@@ -181,7 +188,7 @@ export async function submitCommand(
         });
       }
       const reason = sensitive ?? "Changes proposed by the copilot are confirmed by a person";
-      outcome = { status: "pending_approval", approvalId, level, summary, reason };
+      outcome = { status: "pending_approval", approvalId, level, summary, reason, preview: visiblePreview(ctx, preview) };
     }
     await tx.update(commandExecutions).set({ outcome }).where(key);
     return outcome;

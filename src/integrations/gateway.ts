@@ -12,9 +12,12 @@ const connectorSchema = z.looseObject({
   gateway_base_url: z.string().nullish(),
   access_reason: z.string().nullish(),
 });
+/** Something the organisation could connect, with Fly's own page for doing it. */
+const availableSchema = z.looseObject({ provider: z.string(), setup: z.string().nullish(), setup_url: z.string().startsWith("https://fly.io/").nullish().catch(null) });
 const listSchema = z.looseObject({
   connections: z.array(connectorSchema).default([]),
   restricted: z.array(connectorSchema).default([]),
+  available: z.array(availableSchema).default([]),
 });
 
 export type Connector = z.output<typeof connectorSchema>;

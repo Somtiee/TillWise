@@ -4,12 +4,15 @@ import { type FormEvent, useState } from "react";
 import { Mark } from "@/components/brand";
 import { IconButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useUi } from "@/components/shell/ui-state";
 import { useCopilot } from "./provider";
-import { SUGGESTIONS } from "./thread";
+
+const SUGGESTIONS = { manager: ["How is this month going?", "Who owes me money?", "Which products are running low?"], staff: ["What needs my attention?", "Who owes me money?", "Which products are running low?"] };
 
 /** The copilot's place on the overview: a question typed here is answered in the panel beside the figures. */
 export function AskCard() {
   const { ask, busy } = useCopilot();
+  const { session } = useUi();
   const [text, setText] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -28,7 +31,7 @@ export function AskCard() {
         <IconButton name="send" label="Ask" type="submit" disabled={busy || !text.trim()} className={text.trim() ? "bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand" : "opacity-50"} />
       </form>
       <ul className="mt-3 flex flex-wrap gap-2">
-        {SUGGESTIONS.slice(0, 3).map((suggestion) => (
+        {SUGGESTIONS[session.isManager ? "manager" : "staff"].map((suggestion) => (
           <li key={suggestion}>
             <button type="button" disabled={busy} onClick={() => ask(suggestion)} className="press rounded-control bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand hover:bg-brand hover:text-on-brand disabled:opacity-50 pointer-coarse:py-2.5">{suggestion}</button>
           </li>

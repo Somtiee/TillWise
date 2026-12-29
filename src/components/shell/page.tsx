@@ -6,7 +6,7 @@ const MOVES = { "go-next": "go-next", "go-prev": "go-prev", default: "none" };
 export function Page({ children }: { children: ReactNode }) {
   return (
     <ViewTransition enter={MOVES} exit={MOVES} default="none">
-      <div>{children}</div>
+      <div className="h-full">{children}</div>
     </ViewTransition>
   );
 }

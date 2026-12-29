@@ -30,6 +30,7 @@ slips, the logo, the public page and the onboarding receipt). Everything else st
 - **Phones:** lists replace tables, sheets replace dialogs, and the + in the tab bar holds the main actions. Touch targets are 44px.
 - **Money direction:** + and − only where money moved. A sale has no sign, because it may not be paid.
 - **Undoing:** a posted record offers Void with a reason, never Delete. Say what will change before the button.
+- **Who is speaking:** every copilot reply carries a label: a model, the records, or test mode. Name Claude only when the server says it answered.
 - **Printing:** `print:hidden` on everything but the record. A receipt never shows cost or profit.
 - **Motion:** one curve in, one out, under 600ms for anything that follows a tap. Pages wrap themselves in `<Page>` and links pass
   `transitionTypes` so movement matches the menu. Nothing waits for an animation, and reduced motion turns all of it off.

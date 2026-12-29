@@ -15,8 +15,9 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Integration | Status |
 |---|---|
 | Postgres: schema, isolation, approvals, audit | Working, covered by tests |
-| Copilot loop, tools, streaming | Tested against a stand-in server only. No real Claude call yet |
-| Sprites connector gateway | Written from Fly's docs, tested against a stand-in only |
+| Operations manager in test mode (answers, evidence, drafts with previews, history) | Working from real records without AI, covered by tests. See [COPILOT.md](COPILOT.md) |
+| Claude: adapter, tool loop, streaming, failure states | Tested against a stand-in server only. No connector attached and no real call yet: it needs a paid Claude organisation, which the owner has not authorised |
+| Sprites connector gateway | Its list was read from the real Sprite on 2026-12-28: 0 connected, 0 restricted. No request has gone through a connector |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
 | Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. The owner journey passed on the live site on 2026-12-28, in the demo shop |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
@@ -31,8 +32,8 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
-1. Create the Sprite and add the Claude, Box, Pinecone and Deepgram connectors, with access limited to that Sprite's name or label.
-2. Install Postgres and the app on it, then run `pnpm connectors:check`. It lists the connectors the Sprite can use and makes a
+1. ~~Create the Sprite~~, and add the Claude, Box, Pinecone and Deepgram connectors, with access limited to that Sprite's name or label.
+2. ~~Install Postgres and the app on it~~, then run `pnpm connectors:check`. It lists the connectors the Sprite can use and makes a
    free call to Claude.
 3. Have one real copilot conversation.
 
@@ -41,7 +42,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Step | Outcome | Prize |
 |---|---|---|
 | 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
-| 03 Copilot | Screen built and tested against a stand-in. Left: a real conversation on the Sprite, saved chats, business memory | Main prize |
+| 03 Copilot | ~~Tools, evidence, previews, saved chats, test mode~~. Left: a real conversation with Claude on the Sprite, business memory | Main prize |
 | 04 Document vault | ~~Vault, text extraction, imports~~. Left: keep files in Box, read pictures, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
 | 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |

@@ -4,6 +4,7 @@ import {
   accountBalances, approvals, auditEvents, customerBalances, expenseCategories, expenses, payments, products, saleItems, saleReturns, sales, stockMovements, supplierBalances, users,
 } from "@/db/schema";
 import { defineQuery } from "@/core/operations";
+import { visiblePreview } from "@/core/preview";
 import { stockValue } from "./inventory";
 import { cash, limitInput, periodInput, sum } from "./shared";
 
@@ -158,10 +159,11 @@ export const listApprovals = defineQuery({
   input: z.object({ status: z.enum(["pending", "executed", "rejected"]).default("pending"), limit: limitInput }),
   minRole: "staff",
   async run(ctx, input) {
-    return ctx.tx
+    const rows = await ctx.tx
       .select({
         id: approvals.id,
         summary: approvals.summary,
+        preview: approvals.preview,
         level: approvals.level,
         status: approvals.status,
         requestedVia: approvals.requestedVia,
@@ -179,6 +181,7 @@ export const listApprovals = defineQuery({
       )
       .orderBy(desc(approvals.createdAt))
       .limit(input.limit);
+    return rows.map((row) => ({ ...row, preview: visiblePreview(ctx, row.preview) }));
   },
 });
 

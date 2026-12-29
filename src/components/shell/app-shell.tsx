@@ -44,7 +44,7 @@ export function AppShell(props: ShellProps) {
         <ThemeProvider initial={props.theme}>
           {/* Switching business starts every sheet and the copilot conversation afresh. */}
           <UiProvider key={props.current.id} session={props.session}>
-            <CopilotProvider>
+            <CopilotProvider brief={{ approvals: props.approvals.length, attention: props.attention, lowStock: props.lowStock.length }}>
               <Frame {...props} />
             </CopilotProvider>
           </UiProvider>
@@ -75,7 +75,7 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, att
       <Sidebar collapsed={collapsed} onToggle={toggleSidebar} switcher={<WorkspaceSwitcher current={current} workspaces={workspaces} collapsed={collapsed} />} />
 
       <div
-        className="flex min-h-dvh flex-col transition-[padding] duration-300 ease-out lg:pl-(--sidebar) xl:pr-(--panel) print:p-0!"
+        className={`flex flex-col transition-[padding] duration-300 ease-out lg:pl-(--sidebar) xl:pr-(--panel) print:p-0! ${onCopilotPage ? "h-dvh" : "min-h-dvh"}`}
         style={{ "--panel": panelOpen ? "25rem" : "0rem" } as CSSProperties}
       >
         <header className="print:hidden sticky top-0 z-20 border-b border-line bg-surface pt-[env(safe-area-inset-top)]">
@@ -115,7 +115,7 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, att
         <main
           id="main"
           tabIndex={-1}
-          className={`@container flex-1 outline-none ${onCopilotPage ? "" : "mx-auto w-full max-w-[90rem] px-4 pt-5 pb-[calc(var(--tabbar)+2.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-7 lg:px-8 lg:pb-12"}`}
+          className={`@container flex-1 outline-none ${onCopilotPage ? "min-h-0 pb-[calc(var(--tabbar)+env(safe-area-inset-bottom))] lg:pb-0" : "mx-auto w-full max-w-[90rem] px-4 pt-5 pb-[calc(var(--tabbar)+2.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-7 lg:px-8 lg:pb-12"}`}
         >
           {children}
         </main>

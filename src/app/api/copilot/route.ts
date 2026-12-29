@@ -1,10 +1,19 @@
 import { z } from "zod";
-import { copilotClient } from "@/agent/client";
+import { providerStatus, STATE_LABELS } from "@/agent/provider";
 import { runTurn } from "@/agent/turn";
 import { getCtx } from "@/auth/session";
 import { errorBody, readJson, respond } from "../respond";
 
-const turnInput = z.object({ conversationId: z.uuid().optional(), text: z.string().trim().min(1).max(4_000) });
+const turnInput = z.object({ conversationId: z.uuid().optional(), text: z.string().trim().min(1).max(4_000), withoutAi: z.boolean().optional() });
+
+/** Whether a model is answering, and what stands in the way when none is. Asks the connector gateway, never the model. */
+export function GET() {
+  return respond(async () => {
+    const { role } = await getCtx();
+    const { setup, setupUrl, ...status } = await providerStatus();
+    return { ...status, label: STATE_LABELS[status.state], ...(role === "owner" && { setup, setupUrl }) };
+  });
+}
 
 /** Streams newline-delimited JSON TurnEvents. A failure after streaming starts arrives as a final { error }. */
 export async function POST(request: Request) {
@@ -12,7 +21,7 @@ export async function POST(request: Request) {
   try {
     const ctx = await getCtx();
     const input = await readJson(request, turnInput);
-    turn = runTurn(ctx, await copilotClient(), input);
+    turn = runTurn(ctx, input);
   } catch (error) {
     return respond(() => Promise.reject(error));
   }

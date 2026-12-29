@@ -72,7 +72,7 @@ const postedIn = ({ from, to }: Range) => and(eq(sales.status, "posted"), betwee
 interface Performance { id: string; name: string; unit: string; categoryId: string | null; quantity: number; revenue: number; cost: number }
 
 /** Sales by product, with each sale's discount shared over its lines and returns taken off, so it adds up to revenue. */
-async function performance(ctx: TxCtx, range: Range, categoryId?: string): Promise<Performance[]> {
+export async function performance(ctx: TxCtx, range: Range, categoryId?: string): Promise<Performance[]> {
   const { tx } = ctx;
   const lines = await tx
     .select({ saleId: sales.id, discount: sales.discountMinor, productId: saleItems.productId, quantity: saleItems.quantityMilli, total: saleItems.lineTotalMinor, cost: saleItems.lineCostMinor })

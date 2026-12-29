@@ -1,7 +1,9 @@
 import { AppError } from "@/core/errors";
 import type { Command, Operation, Query } from "@/core/operations";
 import * as accounts from "./accounts";
+import * as analysis from "./analysis";
 import * as attention from "./attention";
+import * as conversations from "./conversations";
 import * as customers from "./customers";
 import * as documents from "./documents";
 import * as drafts from "./drafts";
@@ -139,6 +141,15 @@ export const operations: readonly Operation[] = [
   profile.businessDetails,
   profile.updateBusinessDetails,
   profile.setBusinessLogo,
+  analysis.comparePeriods,
+  analysis.productPerformance,
+  analysis.slowProducts,
+  analysis.priceHistory,
+  analysis.lastPrices,
+  documents.readDocumentText,
+  documents.compareDocuments,
+  conversations.listConversations,
+  conversations.getConversation,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

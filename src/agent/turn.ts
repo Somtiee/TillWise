@@ -1,63 +1,78 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { asc, eq } from "drizzle-orm";
+import type Anthropic from "@anthropic-ai/sdk";
+import { asc, eq, sql } from "drizzle-orm";
 import { conversations, messages } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
-import { copilotSettings } from "./client";
+import type { Outcome } from "@/core/operations";
+import { evidenceFor } from "./evidence";
+import type { TurnEvent } from "./events";
 import { findUngroundedAmounts } from "./grounding";
 import { systemPrompt, turnContext } from "./prompt";
-import { runTool, tools } from "./tools";
+import { dailyLimit, dailyLimitReached, type LiveModel, liveModel, modelAnswered, modelFailed } from "./provider";
+import { answerFromRecords } from "./records";
+import type { Engine, Shown } from "./shown";
+import { callTool, toolBlock, tools } from "./tools";
 
 const MAX_STEPS = 12;
 
-export type TurnEvent =
-  | { type: "text"; text: string }
-  | { type: "tool"; name: string; ok: boolean }
-  | { type: "approval"; approvalId: string; level: "confirm" | "owner"; summary: string }
-  | { type: "done"; conversationId: string; unverifiedAmounts: string[] };
-
-const scopeOf = (ctx: Ctx) => ({ businessId: ctx.business.id, userId: ctx.userId });
-
-async function openConversation(ctx: Ctx, conversationId: string | undefined, title: string) {
-  return withTenant(scopeOf(ctx), async (tx) => {
-    if (!conversationId) {
-      const [created] = await tx
-        .insert(conversations)
-        .values({ businessId: ctx.business.id, userId: ctx.userId, title: title.slice(0, 80) })
-        .returning({ id: conversations.id });
-      return { id: created!.id, history: [] as Anthropic.MessageParam[] };
-    }
-    const [found] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
-    // Conversations are private to the person who started them, even within a business.
-    if (found?.userId !== ctx.userId) throw new AppError("not_found", "Conversation not found");
-    const rows = await tx
-      .select({ role: messages.role, content: messages.content })
-      .from(messages)
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(asc(messages.position));
-    return { id: conversationId, history: rows as Anthropic.MessageParam[] };
-  });
+export type { TurnEvent };
+type ModelMessage = Anthropic.Beta.BetaMessageParam;
+interface Row {
+  role: "user" | "assistant";
+  content: unknown;
+  engine: Engine;
+  shown?: Shown | { text: string };
 }
 
-async function append(ctx: Ctx, conversationId: string, history: Anthropic.MessageParam[], added: Anthropic.MessageParam[]) {
-  const rows = added.map((message, index) => ({
-    businessId: ctx.business.id,
-    conversationId,
-    position: history.length + index,
-    role: message.role as "user" | "assistant",
-    content: message.content,
-  }));
-  await withTenant(scopeOf(ctx), async (tx) => {
-    const saved = await tx.insert(messages).values(rows).onConflictDoNothing().returning({ id: messages.id });
-    // Thrown inside the transaction, so a clash with a second tab stores nothing at all.
-    if (saved.length !== rows.length) throw new AppError("conflict", "This conversation is already answering a message");
-  });
-  history.push(...added);
+const scopeOf = (ctx: Ctx) => ({ businessId: ctx.business.id, userId: ctx.userId });
+const words = (text: string) => [{ type: "text" as const, text }];
+
+/** A stored conversation. Rows are only ever added at the end. */
+class Transcript {
+  private constructor(private ctx: Ctx, readonly id: string, private rows: Row[]) {}
+
+  static async open(ctx: Ctx, conversationId: string | undefined, title: string) {
+    return withTenant(scopeOf(ctx), async (tx) => {
+      if (!conversationId) {
+        const [created] = await tx.insert(conversations).values({ businessId: ctx.business.id, userId: ctx.userId, title: title.slice(0, 80) }).returning({ id: conversations.id });
+        return new Transcript(ctx, created!.id, []);
+      }
+      const [found] = await tx.select().from(conversations).where(eq(conversations.id, conversationId));
+      // Conversations are private to the person who started them, even within a business.
+      if (found?.userId !== ctx.userId) throw new AppError("not_found", "Conversation not found");
+      const rows = await tx
+        .select({ role: messages.role, content: messages.content, engine: messages.engine, shown: messages.shown })
+        .from(messages).where(eq(messages.conversationId, conversationId)).orderBy(asc(messages.position));
+      return new Transcript(ctx, conversationId, rows as Row[]);
+    });
+  }
+
+  async add(...added: Row[]) {
+    const values = added.map((row, index) => ({ ...row, businessId: this.ctx.business.id, conversationId: this.id, position: this.rows.length + index }));
+    await withTenant(scopeOf(this.ctx), async (tx) => {
+      const saved = await tx.insert(messages).values(values).onConflictDoNothing().returning({ id: messages.id });
+      // Thrown inside the transaction, so a clash with a second tab stores nothing at all.
+      if (saved.length !== values.length) throw new AppError("conflict", "This conversation is already answering a message");
+    });
+    this.rows.push(...added);
+  }
+
+  /** What the model is sent. Answers TILLWISE gave without it are not put in its mouth. */
+  history(): ModelMessage[] {
+    return this.rows.filter((row) => row.engine === "model").map(({ role, content }) => ({ role, content }) as ModelMessage);
+  }
+
+  /** The last question to the model, if it is this one and was never answered. */
+  unanswered(text: string): Row[] | null {
+    const at = this.rows.findLastIndex((row) => row.shown);
+    const last = this.rows[at];
+    return last?.role === "user" && last.engine === "model" && last.shown!.text === text ? this.rows.slice(at + 1) : null;
+  }
 }
 
 /** Everything the model was given as fact: tool results and what the user typed. */
-function sourcesOf(history: Anthropic.MessageParam[]): string[] {
+function sourcesOf(history: ModelMessage[]): string[] {
   return history.flatMap(({ role, content }) => {
     if (role !== "user") return [];
     if (typeof content === "string") return [content];
@@ -68,74 +83,109 @@ function sourcesOf(history: Anthropic.MessageParam[]): string[] {
   });
 }
 
-/**
- * One user message through to the copilot's final answer. The stored transcript is only ever
- * appended to, and a tool call is always stored together with its result, so a crash part-way
- * leaves a history that can still be continued.
- */
-export async function* runTurn(
-  requestCtx: Ctx,
-  client: Anthropic,
-  input: { conversationId?: string; text: string },
-): AsyncGenerator<TurnEvent> {
-  const conversation = await openConversation(requestCtx, input.conversationId, input.text);
-  const { id: conversationId, history } = conversation;
-  const ctx: Ctx = { ...requestCtx, conversationId };
-  await append(ctx, conversationId, history, [
-    { role: "user", content: [{ type: "text", text: turnContext(ctx) }, { type: "text", text: input.text }] },
-  ]);
+type Pending = Extract<Outcome, { status: "pending_approval" }>;
+const approvalEvent = ({ approvalId, summary, level, preview }: Pending): TurnEvent => ({
+  type: "approval",
+  approval: { id: approvalId, summary, level, preview, requestedVia: "agent", requestedBy: "you", requestedByMe: true },
+});
 
-  const { model, effort } = copilotSettings();
-  let answer = "";
+/** Proposals already filed for a question that then failed. Asking again must show them, not file them twice. */
+function filedIn(rows: Row[]): Pending[] {
+  return rows.flatMap(({ role, content }) =>
+    role !== "user" ? [] : (content as Anthropic.Beta.BetaContentBlockParam[]).flatMap((block) => {
+      if (block.type !== "tool_result" || block.is_error || typeof block.content !== "string") return [];
+      const value = JSON.parse(block.content) as Partial<Pending> | null;
+      return value?.status === "pending_approval" ? [value as Pending] : [];
+    }),
+  );
+}
+
+/** One question through to its answer, by the owner's chosen model when there is one and from the records otherwise. */
+export async function* runTurn(requestCtx: Ctx, input: { conversationId?: string; text: string; withoutAi?: boolean }): AsyncGenerator<TurnEvent> {
+  const model = input.withoutAi ? null : await liveModel();
+  if (model && !(await countQuestion(requestCtx))) throw dailyLimitReached();
+
+  const transcript = await Transcript.open(requestCtx, input.conversationId, input.text);
+  const ctx: Ctx = { ...requestCtx, conversationId: transcript.id };
+  const engine: Engine = model ? "model" : "records";
+  const shown: Shown = { text: "", engine, model: model?.name, cards: [], steps: [], approvals: [], unverified: [], suggestions: [] };
+
+  const earlier = model && transcript.unanswered(input.text);
+  if (!earlier) {
+    await transcript.add({ role: "user", engine, shown: { text: input.text }, content: model ? [...words(turnContext(ctx)), ...words(input.text)] : words(input.text) });
+  }
+  yield { type: "start", conversationId: transcript.id, engine, model: model?.name };
+  for (const pending of earlier ? filedIn(earlier) : []) yield keep(shown, approvalEvent(pending));
+
+  for await (const event of model ? askModel(ctx, model, transcript, shown) : fromRecords(ctx, transcript, shown, input.text)) yield keep(shown, event);
+  yield { type: "done", conversationId: transcript.id, engine: shown.engine, model: shown.model, unverifiedAmounts: shown.unverified, suggestions: shown.suggestions };
+}
+
+/** The saved answer is made of exactly what was sent to the screen. */
+function keep(shown: Shown, event: TurnEvent): TurnEvent {
+  if (event.type === "text") shown.text += event.text;
+  if (event.type === "card") shown.cards.push(event.card);
+  if (event.type === "approval") shown.approvals.push(event.approval.id);
+  if (event.type === "tool" && event.state !== "running") shown.steps.push({ name: event.name, ok: event.state === "done" });
+  return event;
+}
+
+const countQuestion = (ctx: Ctx) =>
+  withTenant(scopeOf(ctx), async (tx) => (await tx.execute<{ allowed: boolean }>(sql`select app_count_paid_question(${dailyLimit()}) as allowed`)).rows[0]!.allowed);
+
+async function* fromRecords(ctx: Ctx, transcript: Transcript, shown: Shown, text: string): AsyncGenerator<TurnEvent> {
+  const reply = yield* answerFromRecords(ctx, text);
+  yield { type: "text", text: reply.text };
+  shown.engine = reply.engine;
+  shown.suggestions = reply.suggestions ?? [];
+  await transcript.add({ role: "assistant", engine: reply.engine, content: words(reply.text), shown });
+}
+
+/** A tool call is always stored together with its result, so a crash part-way leaves a history that can be continued. */
+async function* askModel(ctx: Ctx, model: LiveModel, transcript: Transcript, shown: Shown): AsyncGenerator<TurnEvent> {
+  const system = systemPrompt(ctx);
   for (let step = 0; step < MAX_STEPS; step++) {
-    let reply: Anthropic.Message;
+    let reply: Anthropic.Beta.BetaMessage;
     try {
-      const stream = client.messages.stream({
-        model,
-        max_tokens: 16_000,
-        thinking: { type: "adaptive" },
-        output_config: { effort },
-        cache_control: { type: "ephemeral" },
-        system: systemPrompt(ctx),
-        tools,
-        messages: history,
-      });
+      const stream = model.stream({ system, tools, messages: transcript.history() });
+      let begun = false;
       for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-          answer += event.delta.text;
-          yield { type: "text", text: event.delta.text };
-        }
+        if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
+        const gap = !begun && shown.text ? "\n\n" : "";
+        begun = true;
+        yield { type: "text", text: gap + event.delta.text };
       }
       reply = await stream.finalMessage();
+      modelAnswered();
     } catch (error) {
-      if (!(error instanceof Anthropic.APIError)) throw error;
-      console.error("Claude request failed", error.status, error.message);
-      throw new AppError("unavailable", "The copilot can't be reached right now. Your records are not affected.");
+      throw modelFailed(error);
     }
 
-    // Tool calls are complete only when the model stopped to use them. Anything else that was cut
-    // short is dropped, not stored and not run.
     if (reply.stop_reason === "end_turn") {
-      await append(ctx, conversationId, history, [{ role: "assistant", content: reply.content }]);
-      const unverifiedAmounts = findUngroundedAmounts(answer, sourcesOf(history), ctx.business.currency);
-      yield { type: "done", conversationId, unverifiedAmounts };
+      shown.unverified = findUngroundedAmounts(shown.text, sourcesOf(transcript.history()), ctx.business.currency);
+      await transcript.add({ role: "assistant", engine: "model", content: reply.content, shown });
       return;
     }
+    // Tool calls are complete only when the model stopped to use them. Anything cut short is dropped, not stored and not run.
     if (reply.stop_reason !== "tool_use") {
-      throw new AppError("unavailable", `The copilot could not finish its answer (${reply.stop_reason})`);
+      const why: Record<string, string> = { refusal: `${model.name} declined to answer that.`, max_tokens: "The answer was too long to finish. Ask for a smaller part of it." };
+      throw new AppError("unavailable", `${why[reply.stop_reason ?? ""] ?? `${model.name} could not finish its answer. Try again.`} Nothing was changed.`);
     }
 
     const calls = reply.content.filter((block) => block.type === "tool_use");
-    const runs = await Promise.all(calls.map((call) => runTool(ctx, call)));
-    await append(ctx, conversationId, history, [
-      { role: "assistant", content: reply.content },
-      { role: "user", content: runs.map((run) => run.block) },
-    ]);
-    for (const [index, { block, outcome }] of runs.entries()) {
-      yield { type: "tool", name: calls[index]!.name, ok: !block.is_error };
-      if (outcome?.status === "pending_approval") {
-        yield { type: "approval", approvalId: outcome.approvalId, level: outcome.level, summary: outcome.summary };
-      }
+    for (const { id, name } of calls) yield { type: "tool", id, name, state: "running" };
+    const results = await Promise.all(calls.map((call) => callTool(ctx, call)));
+    await transcript.add(
+      { role: "assistant", engine: "model", content: reply.content },
+      { role: "user", engine: "model", content: results.map((result, index) => toolBlock(calls[index]!.id, result)) },
+    );
+    for (const [index, result] of results.entries()) {
+      const { id, name, input } = calls[index]!;
+      yield { type: "tool", id, name, state: result.ok ? "done" : "failed" };
+      if (!result.ok) continue;
+      const card = evidenceFor(ctx, name, input, result.value);
+      if (card) yield { type: "card", card };
+      if (result.outcome?.status === "pending_approval") yield approvalEvent(result.outcome);
     }
   }
   throw new AppError("unavailable", "The copilot took too many steps. Try a more specific question.");

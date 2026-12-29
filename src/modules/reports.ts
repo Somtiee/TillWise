@@ -5,12 +5,13 @@
 import { createHash } from "node:crypto";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { reports, users } from "@/db/schema";
+import { reports, sales, users } from "@/db/schema";
 import { type Ctx, dateInput, hasRole, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
+import { money } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { buildReport, checkParams } from "@/reports/build";
-import { DEFAULT_OPTIONS, isSnapshot, REPORT_KINDS, type ReportKind, type ReportOptions, type ReportParams, reportSpec } from "@/reports/catalogue";
+import { DEFAULT_OPTIONS, isPaper, isSnapshot, REPORT_KINDS, type ReportKind, type ReportOptions, type ReportParams, reportSpec } from "@/reports/catalogue";
 import type { ReportDoc } from "@/reports/doc";
 import type { SavedReport } from "@/reports/file";
 import { trimDoc } from "@/reports/format";
@@ -90,9 +91,14 @@ export const generateReport = defineCommand({
   input: requestInput,
   minRole: "staff",
   financial: false,
+  // Reports are for the business itself. Invoices, receipts, orders and quotations go to someone else in its name.
+  harmless: ({ kind }) => !isPaper(kind),
   async prepare(ctx, input) {
     requireKind(ctx, input.kind);
-    return { input: { ...input, params: checkParams(ctx, input.kind, input.params) }, summary: `Make ${reportSpec(input.kind).title.toLowerCase()}`, sensitive: null };
+    const params = checkParams(ctx, input.kind, input.params);
+    const [sale] = params.saleId ? await ctx.tx.select().from(sales).where(eq(sales.id, params.saleId)) : [];
+    const about = sale ? ` for sale ${sale.number}, ${money(sale.totalMinor, ctx.business.currency).display}` : "";
+    return { input: { ...input, params }, summary: `Make ${reportSpec(input.kind).title.toLowerCase()}${about}`, sensitive: null };
   },
   async run(ctx, { kind, params: asked, options }) {
     requireKind(ctx, kind);

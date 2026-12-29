@@ -63,14 +63,16 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
    |---|---|---|
    | Owner, in the app | runs | runs |
    | Staff or manager, in the app | runs | owner approves |
-   | Copilot, money or stock | requester confirms | owner approves |
-   | Copilot, other (e.g. add a customer) | runs | owner approves |
+   | Copilot, any change | requester confirms | owner approves |
+   | Copilot, a report for the business's own use (`harmless`) | runs | runs |
 
    Sensitive means: voids, returns, discounts, changed prices or costs, stock corrections and write-offs, selling below zero stock,
    opening balances, purchase orders, and spending over the business's limit.
 
    `copilot: false` keeps an operation out of the copilot's tools altogether. Approving, sending, closing and cancelling a purchase order
    are all marked so: the copilot can draft an order and nothing more.
+
+   A copilot request is first run inside a savepoint and undone, which gives the balances before and after (`src/core/preview.ts`).
 5. **Run and audit** in one transaction. An approval runs exactly the stored, resolved input, once, under a row lock. If
    it no longer fits (stock has gone), it fails and stays pending.
 
@@ -81,7 +83,8 @@ Every read is a query and every write is a command (`src/core/operations.ts`). A
 | `GET /api/queries/:name?input={json}` | Run any registered query |
 | `POST /api/commands/:name` | Submit any registered command. Needs `Idempotency-Key: <uuid>` |
 | `POST /api/approvals/:id` | `{ "decision": "approve" \| "reject" }`. People only |
-| `POST /api/copilot` | `{ text, conversationId? }`, streams newline-delimited JSON events |
+| `POST /api/copilot` | `{ text, conversationId?, withoutAi? }`, streams newline-delimited JSON events (`src/agent/events.ts`) |
+| `GET /api/copilot` | Whether a model is answering, and what stands in the way if not. Costs nothing |
 | `POST /api/workspace` | `{ businessId }`. Switches between the signed-in person's own businesses |
 | `GET /api/health` | Database check |
 | `GET /api/export/:name` | `products`, `stock-movements` or `transactions` as CSV, with the same filters as the page |
@@ -119,13 +122,19 @@ Everything below `businesses` carries `business_id`.
 - **Documents**: `documents` (metadata, fingerprint, which store and its id there) ← `document_extractions` (what was read, and what a person
   checked), `document_chunks` (text), `document_links` (to a sale, delivery, order, quotation, expense or product); `document_categories`;
   `imports` ← `import_rows` (what every row became); `reports` (figures frozen when made); `business_logos`
-- **Copilot**: `conversations` ← `messages` (exact transcript); `memories` (business facts, never figures)
+- **Copilot**: `conversations` ← `messages` (exact transcript, who answered, and what was shown); `paid_questions` (a daily count for the whole server); `memories` (business facts, never figures)
 - **Control**: `approvals`, `audit_events`, `command_executions`, `notifications`, `counters`
 
 Corrections void the original, with who, when and why, and record a new row.
 
 ## Copilot
 
+How it works, its states and how to switch Claude on: [COPILOT.md](COPILOT.md).
+
+- `src/agent/turn.ts` runs one question. `provider.ts` decides whether a model may be asked, `records.ts` answers without one, and
+  `evidence.ts` builds the cards under both. A model can neither write nor change a card.
+- A paid model is asked only when `COPILOT_PROVIDER` is set and its connector is ready.
+- Messages answered without a model are left out of the history a model is sent.
 - Tools are generated from the registry, so a tool can do nothing the signed-in person could not do.
 - Tool results show formatted money (`₦1,500.50`), and amounts go in as decimal strings, so units can't be confused.
 - There is no tool for deciding approvals, and `decideApproval` rejects the agent as a caller.
@@ -135,8 +144,6 @@ Corrections void the original, with who, when and why, and record a new row.
 - Record and document text is labelled as data. The real protection against injected instructions is that no tool can move
   money without a person.
 - Model and effort are set by `COPILOT_MODEL` (default `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
-
-Planned tools, by module: `compare_quotations`, `search_documents`, `generate_report`, `remember`, `forget`.
 
 ## Security and tenant isolation
 
