@@ -59,7 +59,7 @@ afterAll(() => {
 beforeEach(async () => {
   vi.stubEnv("COPILOT_PROVIDER", "gemini");
   vi.stubEnv("COPILOT_GEMINI_PLAN", "");
-  vi.stubEnv("COPILOT_MODEL", "");
+  vi.stubEnv("COPILOT_MODEL", "gemini-helium");
   vi.stubEnv("COPILOT_DAILY_LIMIT", "10000");
   forgetProviderState();
   requests = [];
@@ -145,17 +145,31 @@ describe("Gemini", () => {
     expect(await query(owner, "list_approvals")).toEqual([]);
   });
 
-  it("waits out a short limit, but not one for the day", async () => {
-    expect((await turn(owner, "Hello", [google(429, "RESOURCE_EXHAUSTED"), google(503, "UNAVAILABLE"), say("Hi.")])).text).toBe("Hi.");
-    for (const used of [google(429, "RESOURCE_EXHAUSTED", usedUp), { events: [(google(429, "RESOURCE_EXHAUSTED", usedUp) as any).body] }]) {
-      forgetProviderState();
-      requests = [];
-      const { done, text } = await turn(owner, "What are my sales?", [used]);
-      expect(done).toMatchObject({ engine: "records", model: undefined });
-      expect(text).toMatch(/^There are no Gemini questions left for now/);
-      expect((await providerStatus()).state).toBe("usage_limit");
-      expect(requests).toHaveLength(1);
-    }
+  const askedOf = () => requests.map(({ url }) => /models\/(.+):/.exec(url)![1]);
+
+  it("moves on when a model is busy or used up, even part-way, and leaves that one alone for a while", async () => {
+    vi.stubEnv("COPILOT_MODEL", "one, two, three");
+    const { text, done } = await turn(owner, "Hello", [google(503, "UNAVAILABLE"), call("m1", "list_customers", {}), google(429, "RESOURCE_EXHAUSTED", usedUp), say("Hi.")]);
+    expect(text).toBe("Hi.");
+    expect(askedOf()).toEqual(["one", "two", "two", "three"]);
+    await turn(owner, "Again", [say("Yes.")], done.conversationId);
+    expect(askedOf().at(-1)).toBe("three");
+  });
+
+  it("tries a busy model a second time", async () => {
+    expect((await turn(owner, "Hello", [google(429, "RESOURCE_EXHAUSTED"), say("Hi.")])).text).toBe("Hi.");
+  });
+
+  it("answers from the records only when every model is used up", async () => {
+    vi.stubEnv("COPILOT_MODEL", "one,two");
+    await expect(turn(owner, "Hello", [google(429, "RESOURCE_EXHAUSTED", usedUp), google(503, "UNAVAILABLE"), google(503, "UNAVAILABLE")])).rejects.toThrow(/busy/);
+    forgetProviderState();
+    requests = [];
+    const { done, text } = await turn(owner, "What are my sales?", [google(429, "RESOURCE_EXHAUSTED", usedUp), google(429, "RESOURCE_EXHAUSTED", usedUp)]);
+    expect(done).toMatchObject({ engine: "records", model: undefined });
+    expect(text).toMatch(/^There are no Gemini questions left for now/);
+    expect((await providerStatus()).state).toBe("usage_limit");
+    expect(askedOf()).toEqual(["one", "two"]);
   });
 
   it.each([
@@ -163,10 +177,8 @@ describe("Gemini", () => {
     [[google(403, "PERMISSION_DENIED")], "restricted"],
     [[{ status: 403, body: { error: "endpoint is not supported by the Google Gemini connector" } }], "restricted"],
     [[{ status: 503, body: { error: "connection_refresh_on_hold" } }], "unavailable"],
-    [Array(4).fill(google(503, "UNAVAILABLE")), "temporary_failure"],
-    // Longer than anyone should be kept waiting.
-    [[google(429, "RESOURCE_EXHAUSTED", [{ retryDelay: "58s" }])], "temporary_failure"],
-    [[{ drop: true }], "temporary_failure"],
+    [Array(2).fill(google(503, "UNAVAILABLE")), "temporary_failure"],
+    [[{ drop: true }, { drop: true }], "temporary_failure"],
     [[{ events: [(google(503, "UNAVAILABLE") as any).body] }], "temporary_failure"],
   ] as [Reply[], string][])("turns a failure into a state people can act on (%#)", async (replies, state) => {
     await expect(turn(owner, "Hello", replies)).rejects.toThrow(/Your records are not affected/);

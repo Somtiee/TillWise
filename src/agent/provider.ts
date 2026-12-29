@@ -10,7 +10,7 @@ import type { Business } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { CLAUDE, listConnectors, matchesConnector } from "@/integrations/gateway";
 import { claudeExtras, EFFORTS, messagesAdapter } from "./claude";
-import { geminiAdapter, THINKING_LEVELS } from "./gemini";
+import { forgetGemini, geminiAdapter, THINKING_LEVELS } from "./gemini";
 import { type Adapter, ModelError } from "./model";
 import { type Permission, permissionOf, type ProviderChoice, switchedOn } from "./terms";
 
@@ -64,13 +64,14 @@ function effort<Level extends string>(levels: readonly Level[]): Level {
 
 const PROVIDERS: Record<ProviderChoice, () => Provider> = {
   gemini: () => {
-    const model = env("COPILOT_MODEL") ?? "gemini-helium";
+    // All free. The first is quick and rarely busy. Larger free models are often overloaded, and allow only some 20 requests a day.
+    const models = (env("COPILOT_MODEL") ?? "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-helium").split(",").map((name) => name.trim());
     return {
       name: "Gemini",
       connectors: ["gemini"],
-      model,
+      model: models[0]!,
       refused: "Google refused this server. The project in Google AI Studio may need to be verified, or this Sprite may not be allowed to use the connector.",
-      adapter: (address) => geminiAdapter(address, model, effort(THINKING_LEVELS)),
+      adapter: (address) => geminiAdapter(address, models, effort(THINKING_LEVELS)),
     };
   },
   claude: () => {
@@ -121,6 +122,7 @@ async function gatewayList(): Promise<Connectors | null> {
 
 export function forgetProviderState() {
   connectors = failure = null;
+  forgetGemini();
 }
 
 const find = <Item extends { provider: string; provider_account_name?: unknown }>(list: Item[], provider: Provider) => {

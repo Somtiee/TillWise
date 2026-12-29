@@ -16,8 +16,8 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 |---|---|
 | Postgres: schema, isolation, approvals, audit | Working, covered by tests |
 | Operations manager in test mode (answers, evidence, drafts with previews, history) | Working from real records without AI, covered by tests. Questions, drafts, cancel, confirm and history passed on the live site on 2026-12-29, in the demo shop. See [COPILOT.md](COPILOT.md) |
-| Gemini: adapter, streaming, tool calls, failure states | Tested against a stand-in server only. No connector attached and no real call yet: it needs a free key from the owner |
-| Each business's own yes or no to AI | Working and covered by tests. Not yet used with a real model |
+| Gemini, through the Sprites `gemini` connector | Working. On 2026-12-29 it answered real questions on the live site, in the demo shop, on Google's free plan: its figures were checked against the records, and it drafted an expense that waited for a person. Free models are sometimes too busy, so TILLWISE moves between three |
+| Each business's own yes or no to AI | Working and covered by tests. On the live site only the demo shop uses a model |
 | Claude: adapter, tool loop, streaming, failure states | Tested against a stand-in server only. No connector attached and no real call yet: it needs a paid Claude organisation, which the owner has not authorised |
 | Sprites connector gateway | Its list was read from the real Sprite on 2026-12-29: 0 connected, 0 restricted. No request has gone through a connector |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
@@ -37,14 +37,14 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 1. ~~Create the Sprite~~, and add the Gemini, Box, Pinecone and Deepgram connectors, with access limited to that Sprite's name or label.
 2. ~~Install Postgres and the app on it~~, then run `pnpm connectors:check`. It lists the connectors the Sprite can use and asks each
    connected model provider for its list of models, which is free.
-3. Have one real copilot conversation.
+3. ~~Have one real copilot conversation.~~
 
 ## Then, in order
 
 | Step | Outcome | Prize |
 |---|---|---|
 | 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
-| 03 Copilot | ~~Tools, evidence, previews, saved chats, test mode~~. Left: a real conversation with a model on the Sprite, business memory | Main prize |
+| 03 Copilot | ~~Tools, evidence, previews, saved chats, test mode~~. A real conversation with Gemini on the Sprite. Left: business memory | Main prize |
 | 04 Document vault | ~~Vault, text extraction, imports~~. Left: keep files in Box, read pictures, index in Pinecone, cited answers | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
 | 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |

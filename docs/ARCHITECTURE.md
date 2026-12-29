@@ -144,7 +144,7 @@ How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
   real amount was described correctly.
 - Record and document text is labelled as data. The real protection against injected instructions is that no tool can move
   money without a person.
-- Model and effort are set by `COPILOT_MODEL` (default `gemini-helium` or `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
+- Model and effort are set by `COPILOT_MODEL` (defaults in `provider.ts`) and `COPILOT_EFFORT` (default `medium`).
 
 ## Security and tenant isolation
 

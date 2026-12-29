@@ -7,12 +7,10 @@ with or without an AI model.
 
 | Question | Answer |
 |---|---|
-| Which model connectors are there? | Fly.io offers "Google Gemini", "Claude (linked billing)" and "Anthropic" (API key). None has been set up |
-| Is one connected to this Sprite? | No. The gateway lists 0 connected and 0 restricted |
-| Has a real model answered? | No. Gemini waits for a free key. Claude would cost money, and the owner has not authorised that |
-| What answers now? | Test mode: TILLWISE itself, from the records, with no model |
-
-The adapters for Gemini and Claude are written and tested against stand-in servers only.
+| Is a model connected? | Yes: Google Gemini, on a free key held by Fly.io's `gemini` connector, limited to this Sprite |
+| Has it really answered? | Yes, in the demo shop: sales and worries, slow stock, who to chase, and an expense drafted for a person to confirm. Its figures matched the records |
+| Who uses it? | The demo shop. Every real business is off until its owner agrees |
+| And Claude? | Written and tested against a stand-in only. It would cost money, and the owner has not authorised that |
 
 ## Who is answering
 
@@ -60,11 +58,15 @@ key is the right choice.
 4. **Turn it on** in the Sprite's `.env`: `COPILOT_PROVIDER=gemini`, and restart. If the project pays, add `COPILOT_GEMINI_PLAN=paid`.
 
 One key serves every business, so they share its questions. When Google says there are none left, or `COPILOT_DAILY_LIMIT` is reached, TILLWISE
-answers from the records and says so. The default model is `gemini-helium`.
+answers from the records and says so.
 
 Google recommends its newer Interactions API, but the Sprites connector refuses it ("endpoint is not supported"), so the adapter uses
-`streamGenerateContent`, with `store: false` so that no copy is kept in the project's logs. Google is often busy for a few seconds (503), so the
-adapter waits and asks up to three more times.
+`streamGenerateContent`, with `store: false` so that no copy is kept in the project's logs.
+
+**Which model.** Each free model has its own daily allowance and is sometimes too busy to answer. On 29 December 2026 `gemini-helium` allowed 20
+requests a day, about five questions, and was often overloaded. `gemini-3.5-flash-lite` answered every time, so it goes first, then
+`gemini-3.1-flash-lite` and `gemini-helium`. One can take over from another part-way through a question. On a paid plan, set
+`COPILOT_MODEL=gemini-helium` for fuller answers.
 
 ## Switching Claude on
 

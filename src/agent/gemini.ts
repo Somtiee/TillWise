@@ -72,7 +72,6 @@ const STOPS: Record<string, Stop> = {
   ...Object.fromEntries(["SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "ESCALATION"].map((reason) => [reason, "declined" as const])),
 };
 
-const LONGEST_WAIT_MS = 20_000;
 /** Google's own errors carry an object, the Sprites gateway's a sentence. Only a limit for the whole day means there is nothing left. */
 function errorOf(status: number, error: string | GoogleError | undefined): { failed: ModelError; wait?: number } {
   if (typeof error !== "object") return { failed: new ModelError(status, error ?? "") };
@@ -102,29 +101,62 @@ async function* chunksOf(body: ReadableStream<Uint8Array>): AsyncGenerator<Chunk
 }
 
 const TIMEOUT_MS = 180_000;
-/** Google is often busy for a few seconds, and the free plan allows few requests a minute. A short wait is usually enough. */
-const waits = () => (process.env.NODE_ENV === "test" ? [1, 1, 1] : [1_500, 4_000, 9_000]);
+/** An overloaded model sometimes neither answers nor refuses. */
+const FIRST_WORD_MS = process.env.NODE_ENV === "test" ? 300 : 20_000;
+const SECOND_TRY_MS = process.env.NODE_ENV === "test" ? 1 : 3_000;
+const BUSY_FOR_MS = 60_000;
+const USED_UP_FOR_MS = 30 * 60_000;
 
-export function geminiAdapter(address: string, model: string, thinkingLevel: (typeof THINKING_LEVELS)[number]): Adapter {
-  async function send(request: object, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const again = waits();
-    for (;;) {
-      let response: Response;
-      try {
-        // The gateway adds the key.
-        response = await fetch(`${address}/v1beta/models/${model}:streamGenerateContent?alt=sse`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request), signal });
-        if (response.ok && response.body) return response.body;
-      } catch (error) {
-        if (signal.aborted && signal.reason?.name !== "TimeoutError") throw error;
-        throw new ModelError(undefined, "no_answer");
-      }
-      const { failed, wait = 0 } = errorOf(response.status, parsed(await response.text().catch(() => "")).error);
-      const passing = failed.code !== "quota_exceeded" && !failed.code.startsWith("connection_refresh") && [429, 500, 503, 504].includes(failed.status!);
-      const next = passing && wait <= LONGEST_WAIT_MS ? again.shift() : undefined;
-      if (next === undefined) throw failed;
-      await new Promise((done) => setTimeout(done, Math.max(next, wait)));
-      signal.throwIfAborted();
+/** Models to leave alone for now, by what they last said. Each has its own free allowance. */
+const resting = new Map<string, { until: number; failed: ModelError }>();
+export const forgetGemini = () => resting.clear();
+
+/** `models` in order of preference. When one is busy or used up the next takes over, even part-way through a question. */
+export function geminiAdapter(address: string, models: string[], thinkingLevel: (typeof THINKING_LEVELS)[number]): Adapter {
+  async function ask(model: string, body: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | { failed: ModelError; wait?: number }> {
+    const slow = new AbortController();
+    const timer = setTimeout(() => slow.abort(), FIRST_WORD_MS);
+    try {
+      // The gateway adds the key.
+      const response = await fetch(`${address}/v1beta/models/${model}:streamGenerateContent?alt=sse`, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.any([signal, slow.signal]) });
+      return response.ok && response.body ? response.body : errorOf(response.status, parsed(await response.text()).error);
+    } catch (error) {
+      if (signal.aborted && signal.reason?.name !== "TimeoutError") throw error;
+      return { failed: new ModelError(undefined, "no_answer") };
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  async function send(body: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    let failed: ModelError | undefined;
+    for (const round of [1, 2]) {
+      if (round === 2 && failed?.code === "quota_exceeded") break;
+      if (round === 2) await new Promise((done) => setTimeout(done, SECOND_TRY_MS));
+      for (const model of models) {
+        signal.throwIfAborted();
+        const rest = resting.get(model);
+        // The second time round, a model that was only busy is worth another try.
+        if (rest && rest.until > Date.now() && (round === 1 || rest.failed.code === "quota_exceeded")) {
+          if (!failed || rest.failed.code !== "quota_exceeded") failed = rest.failed;
+          continue;
+        }
+        const reply = await ask(model, body, signal);
+        if (reply instanceof ReadableStream) {
+          resting.delete(model);
+          return reply;
+        }
+        const usedUp = reply.failed.code === "quota_exceeded";
+        const busy = !reply.failed.code.startsWith("connection_refresh") && [undefined, 429, 500, 503, 504].includes(reply.failed.status);
+        // The key, the request or the connection is at fault, and no other model would help.
+        if (!usedUp && !busy) throw reply.failed;
+        console.error("Gemini model passed over", model, reply.failed.status, reply.failed.code);
+        resting.set(model, { until: Date.now() + (usedUp ? USED_UP_FOR_MS : Math.max(BUSY_FOR_MS, reply.wait ?? 0)), failed: reply.failed });
+        // "Used up" is said only when it is true of every one of them.
+        if (!usedUp || !failed) failed = reply.failed;
+      }
+    }
+    throw failed!;
   }
 
   return {
@@ -137,14 +169,14 @@ export function geminiAdapter(address: string, model: string, thinkingLevel: (ty
       let blocked = false;
       try {
         const body = await send(
-          {
+          JSON.stringify({
             // Otherwise Google keeps a copy of every request for the owner of the key.
             store: false,
             systemInstruction: { parts: [{ text: system }] },
             contents: contentsOf(messages),
             tools: [{ functionDeclarations: declarations }],
             generationConfig: { maxOutputTokens: 16_000, thinkingConfig: { thinkingLevel } },
-          },
+          }),
           signal,
         );
         for await (const { candidates, promptFeedback, error } of chunksOf(body)) {
