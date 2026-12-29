@@ -56,4 +56,10 @@ if (process.argv.includes("--try-box")) {
   const same = createHash("sha256").update(bytes).digest("hex") === createHash("sha256").update(back).digest("hex");
   console.log(`Box upload and download: ${same ? "the file came back whole" : "the file came back changed"}`, await store.about(id));
   if (!same) process.exitCode = 1;
+
+  // Whether the account's plan keeps earlier versions, which the stored copies of earlier report revisions rely on.
+  const next = await store.putVersion(id, { businessId, documentId, fileName: "Connection check.txt", kind: "general", bytes: Buffer.from("A newer version"), mimeType: "text/plain" });
+  const newest = (await store.get(next)).toString() === "A newer version";
+  const earlier = await store.get(id).then((old) => old.equals(bytes), (error: Error) => error.message);
+  console.log(`Box versions: ${newest ? "the newer one is there" : "the newer one is wrong"}, and the earlier one ${earlier === true ? "can still be read" : `cannot be read (${earlier})`}`);
 }

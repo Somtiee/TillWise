@@ -11,7 +11,8 @@ const connectorSchema = z.looseObject({
   provider_account_name: z.string().nullish(),
   gateway_base_url: z.string().nullish(),
   access_reason: z.string().nullish(),
-  scopes: z.array(z.string()).nullish().catch(null),
+  /** Box comes with one text, "root_readwrite". Others may come with a list. */
+  scopes: z.union([z.array(z.string()), z.string().transform((text) => text.split(/[\s,]+/).filter(Boolean))]).nullish().catch(null),
   manage_url: z.string().startsWith("https://fly.io/").nullish().catch(null),
 });
 /** Something the organisation could connect, with Fly's own page for doing it. */

@@ -116,7 +116,7 @@ export async function startPartners() {
     const asked = senses(input.score_by[0].query);
     const matches = [...space.values()]
       .filter(({ fields }) => fields.business_id === input.filter.business_id.$eq && input.filter.document_id.$in.includes(fields.document_id))
-      .map(({ id, text, fields }) => ({ _id: id, _score: [...senses(text)].filter((sense) => asked.has(sense)).length / 10, business_id: fields.business_id, document_id: fields.document_id }))
+      .map(({ id, text, fields }) => ({ _id: id, _score: [...senses(text)].filter((sense) => asked.has(sense)).length * 0.3, business_id: fields.business_id, document_id: fields.document_id }))
       .filter((match) => match._score > 0)
       .sort((a, b) => b._score - a._score);
     json(response, 200, { matches: [...state.planted.splice(0), ...matches].slice(0, input.top_k) });
@@ -131,7 +131,7 @@ export async function startPartners() {
     if (url.pathname === "/v1/gateway/list") {
       const setup_url = (type: string) => `https://fly.io/dashboard/test/sprites/connectors/new?type=${type}`;
       return json(response, 200, {
-        connections: state.connections.map((provider) => ({ provider, provider_account_name: null, gateway_base_url: `${base}/conn/${provider}`, scopes: provider === "box" ? ["root_readwrite"] : [], manage_url: "https://fly.io/dashboard/test/sprites/connectors/1" })),
+        connections: state.connections.map((provider) => ({ provider, provider_account_name: null, gateway_base_url: `${base}/conn/${provider}`, scopes: provider === "box" ? "root_readwrite" : null, manage_url: "https://fly.io/dashboard/test/sprites/connectors/1" })),
         restricted: state.restricted.map((provider) => ({ provider, access_reason: "This Sprite is not on its list." })),
         available: ["box", "pinecone"].filter((provider) => !state.connections.includes(provider)).map((provider) => ({ provider, setup_url: setup_url(provider) })),
       });

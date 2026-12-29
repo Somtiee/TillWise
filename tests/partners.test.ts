@@ -280,6 +280,16 @@ describe("search inside documents", () => {
     expect(await query(owner, "retrieve_document", { documentId: id, question: "when does it end" })).toMatchObject({ title: "lease", pages: 1 });
   });
 
+  it("leaves out passages that are only the least far away", async () => {
+    owner = await allowSearch(owner);
+    const near = await put(owner, "lease.docx", docxOf(LEASE), { kind: "contract" });
+    const far = await put(owner, "note.txt", Buffer.from("Shelves are cleaned on Fridays."));
+    partners.state.planted = [{ _id: `${near}:0:0`, _score: 0.15 }, { _id: `${far}:0:0`, _score: 0.12 }];
+    expect(await query(owner, "search_documents", { question: "holiday policy" })).toMatchObject({ meaningUsed: true, found: 0, results: [] });
+    partners.state.planted = [{ _id: `${near}:0:0`, _score: 0.42 }, { _id: `${far}:0:0`, _score: 0.2 }];
+    expect((await query(owner, "search_documents", { question: "holiday policy" })).results.map((result: any) => result.documentId)).toEqual([near]);
+  });
+
   it("never shows another business's passages, even if Pinecone returns them", async () => {
     const other = await allowSearch(await newBusiness("Other shop"));
     const theirs = await put(other, "lease.docx", docxOf(LEASE), { kind: "contract" });

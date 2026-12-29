@@ -66,6 +66,20 @@ const card = (row: Facts) => ({
 
 // ── By meaning, before the transaction opens ──
 
+/**
+ * Pinecone always answers with the nearest passages, however far away they are, so the far ones are left out here. Measured on
+ * the live index on 29 December 2026 with 15 questions about 9 documents: the best passage for a question the documents answer
+ * scored 0.20 to 0.56, and for one they do not, 0.13 to 0.16 (0.28 for a recipe, beside bills for rice). These belong to the
+ * model in pinecone.ts, so measure again if that changes.
+ */
+const NEAR_ENOUGH = 0.18;
+/** And how much of the best score a passage needs. */
+const SHARE_OF_BEST = 0.6;
+const closeOnes = (matches: Match[]) => {
+  const best = Math.max(0, ...matches.map(({ score }) => score));
+  return matches.filter(({ score }) => score >= NEAR_ENOUGH && score >= best * SHARE_OF_BEST);
+};
+
 interface Meaning { matches: Match[]; used: boolean; why: string | null }
 const without = (why: string): Meaning => ({ matches: [], used: false, why });
 
@@ -80,7 +94,9 @@ async function byMeaning(ctx: Ctx, question: string | undefined, where: (ctx: Tx
   if (!ids.length) return without("None of these documents is indexed yet, so only names, numbers and words were matched.");
   try {
     const filter = { business_id: { $eq: ctx.business.id }, document_id: { $in: ids.map((row) => row.id) } };
-    return { matches: await tracked(ctx, "pinecone", "search", () => nearest(namespaceOf(ctx.business.id), question, filter, 20)), used: true, why: null };
+    const answer = await tracked(ctx, "pinecone", "search", () => nearest(namespaceOf(ctx.business.id), question, filter, 20));
+    const allowed = new Set(ids.map((row) => row.id));
+    return { matches: closeOnes(answer.filter((match) => allowed.has(readPassageId(match.id)?.documentId ?? ""))), used: true, why: null };
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
     return without(`Search by meaning did not work this time, so only names, numbers and words were matched. ${error.message}.`);
