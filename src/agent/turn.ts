@@ -1,4 +1,3 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { asc, eq, sql } from "drizzle-orm";
 import { conversations, messages } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
@@ -9,18 +8,18 @@ import { evidenceFor } from "./evidence";
 import type { TurnEvent } from "./events";
 import { findUngroundedAmounts } from "./grounding";
 import { systemPrompt, turnContext } from "./prompt";
-import { dailyLimit, dailyLimitReached, type LiveModel, liveModel, modelAnswered, modelFailed } from "./provider";
+import { type Format, formatOf, type ModelMessage, type ModelReply, type UserBlock } from "./model";
+import { dailyLimit, type LiveModel, liveModel, modelAnswered, modelFailed } from "./provider";
 import { answerFromRecords } from "./records";
 import type { Engine, Shown } from "./shown";
-import { callTool, toolBlock, tools } from "./tools";
+import { callTool, toolBlock } from "./tools";
 
 const MAX_STEPS = 12;
 
 export type { TurnEvent };
-type ModelMessage = Anthropic.Beta.BetaMessageParam;
 interface Row {
   role: "user" | "assistant";
-  content: unknown;
+  content: unknown[];
   engine: Engine;
   shown?: Shown | { text: string };
 }
@@ -58,16 +57,34 @@ class Transcript {
     this.rows.push(...added);
   }
 
-  /** What the model is sent. Answers TILLWISE gave without it are not put in its mouth. */
-  history(): ModelMessage[] {
-    return this.rows.filter((row) => row.engine === "model").map(({ role, content }) => ({ role, content }) as ModelMessage);
+  get length() {
+    return this.rows.length;
   }
 
-  /** The last question to the model, if it is this one and was never answered. */
-  unanswered(text: string): Row[] | null {
+  /**
+   * What the model is sent. Answers TILLWISE gave without it are not put in its mouth, and where another company's model
+   * answered it is given the words but not the workings, which it could not read.
+   */
+  history(format: Format): ModelMessage[] {
+    const asked = this.rows.filter((row) => row.engine === "model");
+    const starts = asked.flatMap((row, index) => (row.role === "user" && row.shown ? [index] : []));
+    return starts.flatMap((start, index) => {
+      const turn = asked.slice(start, starts[index + 1]);
+      const last = turn.at(-1)!;
+      const rows = turn.every((row) => row.role === "user" || formatOf(row.content) === format)
+        ? turn
+        : [turn[0]!, ...(last.role === "assistant" && last.shown ? [{ ...last, content: words(last.shown.text) }] : [])];
+      return rows.map(({ role, content }) => ({ role, content }) as ModelMessage);
+    });
+  }
+
+  /** What came after the last question to the model, if it is this one and was never answered. */
+  unanswered(text: string, format: Format): Row[] | null {
     const at = this.rows.findLastIndex((row) => row.shown);
     const last = this.rows[at];
-    return last?.role === "user" && last.engine === "model" && last.shown!.text === text ? this.rows.slice(at + 1) : null;
+    if (last?.role !== "user" || last.engine !== "model" || last.shown!.text !== text) return null;
+    const since = this.rows.slice(at + 1);
+    return since.every((row) => row.role === "user" || formatOf(row.content) === format) ? since : null;
   }
 }
 
@@ -75,7 +92,6 @@ class Transcript {
 function sourcesOf(history: ModelMessage[]): string[] {
   return history.flatMap(({ role, content }) => {
     if (role !== "user") return [];
-    if (typeof content === "string") return [content];
     return content.flatMap((block) => {
       if (block.type === "text") return [block.text];
       return block.type === "tool_result" && typeof block.content === "string" ? [block.content] : [];
@@ -92,7 +108,7 @@ const approvalEvent = ({ approvalId, summary, level, preview }: Pending): TurnEv
 /** Proposals already filed for a question that then failed. Asking again must show them, not file them twice. */
 function filedIn(rows: Row[]): Pending[] {
   return rows.flatMap(({ role, content }) =>
-    role !== "user" ? [] : (content as Anthropic.Beta.BetaContentBlockParam[]).flatMap((block) => {
+    role !== "user" ? [] : (content as UserBlock[]).flatMap((block) => {
       if (block.type !== "tool_result" || block.is_error || typeof block.content !== "string") return [];
       const value = JSON.parse(block.content) as Partial<Pending> | null;
       return value?.status === "pending_approval" ? [value as Pending] : [];
@@ -100,25 +116,39 @@ function filedIn(rows: Row[]): Pending[] {
   );
 }
 
-/** One question through to its answer, by the owner's chosen model when there is one and from the records otherwise. */
+/** One question through to its answer, by a model when this business may use one and from the records otherwise. */
 export async function* runTurn(requestCtx: Ctx, input: { conversationId?: string; text: string; withoutAi?: boolean }): AsyncGenerator<TurnEvent> {
-  const model = input.withoutAi ? null : await liveModel();
-  if (model && !(await countQuestion(requestCtx))) throw dailyLimitReached();
+  const live = input.withoutAi ? null : await liveModel(requestCtx.business);
+  const model = live && !live.usedUp && (await countQuestion(requestCtx)) ? live : null;
 
   const transcript = await Transcript.open(requestCtx, input.conversationId, input.text);
   const ctx: Ctx = { ...requestCtx, conversationId: transcript.id };
   const engine: Engine = model ? "model" : "records";
   const shown: Shown = { text: "", engine, model: model?.name, cards: [], steps: [], approvals: [], unverified: [], suggestions: [] };
 
-  const earlier = model && transcript.unanswered(input.text);
+  const earlier = model && transcript.unanswered(input.text, model.adapter.format);
   if (!earlier) {
     await transcript.add({ role: "user", engine, shown: { text: input.text }, content: model ? [...words(turnContext(ctx)), ...words(input.text)] : words(input.text) });
   }
   yield { type: "start", conversationId: transcript.id, engine, model: model?.name };
   for (const pending of earlier ? filedIn(earlier) : []) yield keep(shown, approvalEvent(pending));
 
-  for await (const event of model ? askModel(ctx, model, transcript, shown) : fromRecords(ctx, transcript, shown, input.text)) yield keep(shown, event);
+  const answered = model ? yield* kept(shown, askModel(ctx, model, transcript, shown)) : false;
+  if (!answered) yield* kept(shown, fromRecords(ctx, transcript, shown, input.text, live?.name));
   yield { type: "done", conversationId: transcript.id, engine: shown.engine, model: shown.model, unverifiedAmounts: shown.unverified, suggestions: shown.suggestions };
+}
+
+async function* kept<Result>(shown: Shown, events: AsyncGenerator<TurnEvent, Result>): AsyncGenerator<TurnEvent, Result> {
+  try {
+    for (;;) {
+      const { done, value } = await events.next();
+      if (done) return value;
+      yield keep(shown, value);
+    }
+  } finally {
+    // Stops the model too when the person presses Stop.
+    await events.return(undefined as never);
+  }
 }
 
 /** The saved answer is made of exactly what was sent to the screen. */
@@ -133,55 +163,69 @@ function keep(shown: Shown, event: TurnEvent): TurnEvent {
 const countQuestion = (ctx: Ctx) =>
   withTenant(scopeOf(ctx), async (tx) => (await tx.execute<{ allowed: boolean }>(sql`select app_count_paid_question(${dailyLimit()}) as allowed`)).rows[0]!.allowed);
 
-async function* fromRecords(ctx: Ctx, transcript: Transcript, shown: Shown, text: string): AsyncGenerator<TurnEvent> {
+/** `usedUp` names the model that would have answered if there were questions left for it. */
+async function* fromRecords(ctx: Ctx, transcript: Transcript, shown: Shown, text: string, usedUp?: string): AsyncGenerator<TurnEvent, void> {
   const reply = yield* answerFromRecords(ctx, text);
-  yield { type: "text", text: reply.text };
+  yield { type: "text", text: (usedUp ? `There are no ${usedUp} questions left for now, so TILLWISE answered this one without AI.\n\n` : "") + reply.text };
   shown.engine = reply.engine;
+  shown.model = undefined;
   shown.suggestions = reply.suggestions ?? [];
   await transcript.add({ role: "assistant", engine: reply.engine, content: words(reply.text), shown });
 }
 
-/** A tool call is always stored together with its result, so a crash part-way leaves a history that can be continued. */
-async function* askModel(ctx: Ctx, model: LiveModel, transcript: Transcript, shown: Shown): AsyncGenerator<TurnEvent> {
+/**
+ * A tool call is always stored together with its result, so a crash part-way leaves a history that can be continued.
+ * Returns false when the provider had no questions left and nothing had been shown, so TILLWISE can answer instead.
+ */
+async function* askModel(ctx: Ctx, model: LiveModel, transcript: Transcript, shown: Shown): AsyncGenerator<TurnEvent, boolean> {
   const system = systemPrompt(ctx);
   for (let step = 0; step < MAX_STEPS; step++) {
-    let reply: Anthropic.Beta.BetaMessage;
+    let reply: ModelReply;
+    const answer = model.adapter.ask({ system, messages: transcript.history(model.adapter.format) });
     try {
-      const stream = model.stream({ system, tools, messages: transcript.history() });
       let begun = false;
-      for await (const event of stream) {
-        if (event.type !== "content_block_delta" || event.delta.type !== "text_delta") continue;
+      for (;;) {
+        const { done, value } = await answer.next();
+        if (done) {
+          reply = value;
+          break;
+        }
         const gap = !begun && shown.text ? "\n\n" : "";
         begun = true;
-        yield { type: "text", text: gap + event.delta.text };
+        yield { type: "text", text: gap + value };
       }
-      reply = await stream.finalMessage();
       modelAnswered();
-    } catch (error) {
-      throw modelFailed(error);
+    } catch (failure) {
+      const { state, error } = modelFailed(failure);
+      if (state === "usage_limit" && !shown.text && !shown.steps.length && !shown.approvals.length) return false;
+      throw error;
+    } finally {
+      await answer.return(undefined as never);
     }
 
-    if (reply.stop_reason === "end_turn") {
-      shown.unverified = findUngroundedAmounts(shown.text, sourcesOf(transcript.history()), ctx.business.currency);
+    if (reply.stop === "answer" && shown.text.trim()) {
+      shown.unverified = findUngroundedAmounts(shown.text, sourcesOf(transcript.history(model.adapter.format)), ctx.business.currency);
       await transcript.add({ role: "assistant", engine: "model", content: reply.content, shown });
-      return;
+      return true;
     }
     // Tool calls are complete only when the model stopped to use them. Anything cut short is dropped, not stored and not run.
-    if (reply.stop_reason !== "tool_use") {
-      const why: Record<string, string> = { refusal: `${model.name} declined to answer that.`, max_tokens: "The answer was too long to finish. Ask for a smaller part of it." };
-      throw new AppError("unavailable", `${why[reply.stop_reason ?? ""] ?? `${model.name} could not finish its answer. Try again.`} Nothing was changed.`);
+    if (reply.stop !== "tools") {
+      const why: Record<string, string> = { declined: `${model.name} declined to answer that.`, too_long: "The answer was too long to finish. Ask for a smaller part of it." };
+      throw new AppError("unavailable", `${why[reply.stop] ?? `${model.name} could not finish its answer. Try again.`} Nothing was changed.`);
     }
 
-    const calls = reply.content.filter((block) => block.type === "tool_use");
-    for (const { id, name } of calls) yield { type: "tool", id, name, state: "running" };
-    const results = await Promise.all(calls.map((call) => callTool(ctx, call)));
+    const { calls } = reply;
+    // Not every provider's ids are unique for good, and a repeated one would replay an older request.
+    const keys = calls.map(({ id }) => `${transcript.id}:${transcript.length}:${id}`);
+    for (const [index, { name }] of calls.entries()) yield { type: "tool", id: keys[index]!, name, state: "running" };
+    const results = await Promise.all(calls.map((call, index) => callTool(ctx, { ...call, id: keys[index]! })));
     await transcript.add(
       { role: "assistant", engine: "model", content: reply.content },
       { role: "user", engine: "model", content: results.map((result, index) => toolBlock(calls[index]!.id, result)) },
     );
     for (const [index, result] of results.entries()) {
-      const { id, name, input } = calls[index]!;
-      yield { type: "tool", id, name, state: result.ok ? "done" : "failed" };
+      const { name, input } = calls[index]!;
+      yield { type: "tool", id: keys[index]!, name, state: result.ok ? "done" : "failed" };
       if (!result.ok) continue;
       const card = evidenceFor(ctx, name, input, result.value);
       if (card) yield { type: "card", card };

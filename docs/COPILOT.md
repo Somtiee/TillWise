@@ -7,12 +7,12 @@ with or without an AI model.
 
 | Question | Answer |
 |---|---|
-| Is there a Claude connector to use? | Fly.io offers two: "Claude (linked billing)" and "Anthropic" (API key). Neither has been set up |
+| Which model connectors are there? | Fly.io offers "Google Gemini", "Claude (linked billing)" and "Anthropic" (API key). None has been set up |
 | Is one connected to this Sprite? | No. The gateway lists 0 connected and 0 restricted |
-| Has a real Claude answer been tested? | No. It would cost money, and the owner has not authorised that |
+| Has a real model answered? | No. Gemini waits for a free key. Claude would cost money, and the owner has not authorised that |
 | What answers now? | Test mode: TILLWISE itself, from the records, with no model |
 
-The adapter for Claude is written and tested against a stand-in server only.
+The adapters for Gemini and Claude are written and tested against stand-in servers only.
 
 ## Who is answering
 
@@ -20,12 +20,12 @@ Every reply says which of these it is:
 
 | Label on screen | `engine` | Meaning |
 |---|---|---|
-| Written by Claude, from your records | `model` | A model wrote it. Its tool results are shown underneath, built by the app |
+| Written by Gemini (or Claude), from your records | `model` | A model wrote it. Its tool results are shown underneath, built by the app |
 | From your records. No AI used | `records` | `src/agent/records.ts` matched the question to a plan, called the tools and put the figures in a sentence |
 | Test mode reply. No AI used | `test` | A question back, or a fixed reply such as "I can't answer that one" |
 
 `providerStatus()` in `src/agent/provider.ts` is the one place that decides whether a model is in use. The screens read it from
-`GET /api/copilot` and never guess. Its states:
+`GET /api/copilot` and never guess. `businessStatus()` adds whether this business allows it. Its states:
 
 | State | When |
 |---|---|
@@ -33,10 +33,35 @@ Every reply says which of these it is:
 | Not configured | There is no connector, or no model is named |
 | Access restricted | The connector exists but its policy leaves this Sprite out, or the gateway answered 403 |
 | Provider unavailable | The gateway did not answer, or the link has run out and must be renewed |
-| Usage limit reached | The provider answered 402, or its monthly spending limit was reached |
+| Usage limit reached | The free questions or the monthly spending limit are used up. Questions are answered from the records until there are more |
 | Temporary provider failure | Busy, rate limited or timed out |
 
 A failure is remembered for five minutes or until the next answer. The person can always try again or press "Answer without AI".
+
+## Each business decides
+
+Nothing about a real business is sent to a model until its own owner has read what happens to it and ticked a box, under Settings, "AI
+answers". `src/agent/terms.ts` holds the words they see and the check that every question passes.
+
+- The yes is kept with the terms it was given for (`gemini-free`, `gemini-paid`, `claude`). Another provider or plan has to be asked about again.
+- Only the owner can change it, both ways are in the audit log, and the copilot has no tool for it.
+- The demo shop starts as a yes, because its records are invented.
+- On Google's free plan, businesses in the EEA, Switzerland and the United Kingdom can't use it: Google requires the paid plan there.
+
+## Switching Gemini on
+
+Google's free plan costs nothing but is not private. In [Google's terms](https://ai.google.dev/gemini-api/terms) for unpaid use, content is used to improve its
+products, people may read it, and personal or confidential information must not be sent. So it suits the demo shop. For a real shop, a paid
+key is the right choice.
+
+1. **Create a key** in [Google AI Studio](https://aistudio.google.com/api-keys), with billing left off. Google may ask the owner to verify the project by phone.
+2. **Give it to Fly.io, not to TILLWISE.** Settings, Connections, "Open the Fly.io page". Paste the key there and allow only the `tillwise` Sprite.
+3. **Check it for free**, on the Sprite: `pnpm connectors:check`.
+4. **Turn it on** in the Sprite's `.env`: `COPILOT_PROVIDER=gemini`, and restart. If the project pays, add `COPILOT_GEMINI_PLAN=paid`.
+
+One key serves every business, so they share its questions. When Google says there are none left, or `COPILOT_DAILY_LIMIT` is reached, TILLWISE
+answers from the records and says so. Requests go to the Interactions API with `store: false`, so Google is asked not to keep the conversation for
+later use. The default model is `gemini-helium`.
 
 ## Switching Claude on
 
@@ -57,7 +82,9 @@ adapter turns on Anthropic's own fallback for questions a model declines.
 
 The app holds no key, connector id or gateway address. It does not use a Claude Code sign-in, and must not: that belongs to a person.
 
-**Another provider** needs the same Messages interface and a connector of its own: `COPILOT_PROVIDER=compatible` with the
+**Changing provider** keeps every conversation. The new model is given earlier questions and answers in words, without the other's workings.
+
+**Any other provider** needs the same Messages interface and a connector of its own: `COPILOT_PROVIDER=compatible` with the
 `COPILOT_COMPATIBLE_*` settings in `.env.example`. None has been tried.
 
 ## Tools

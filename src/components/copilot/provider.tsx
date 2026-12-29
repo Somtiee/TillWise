@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import type { TurnEvent } from "@/agent/events";
-import type { ProviderStatus } from "@/agent/provider";
+import type { BusinessStatus } from "@/agent/provider";
 import type { ConversationMessage, Engine, EvidenceCard } from "@/agent/shown";
 import { query } from "@/client/api";
 import type { ApprovalItem } from "@/components/approval-slips";
@@ -28,7 +28,7 @@ export interface Reply {
   stopped?: boolean;
 }
 export type ThreadMessage = { role: "user"; text: string } | Reply;
-export type Status = ProviderStatus & { label: string };
+export type Status = BusinessStatus & { label: string };
 /** What is waiting for the person, from the live records. */
 export interface Brief {
   approvals: number;
@@ -60,12 +60,12 @@ interface Copilot {
 const Context = createContext<Copilot | null>(null);
 const blank = (kept: Partial<Reply> = {}): Reply => ({ role: "assistant", text: "", steps: [], cards: [], approvals: [], decided: [], unverified: [], suggestions: [], ...kept });
 
-/** Kept for this tab, so that opening a record's page and coming back does not lose the conversation. */
-const SAVED = "tillwise-conversation";
-const remember = (id: string | undefined) => {
+/** Kept for this tab and this business, so that opening a record's page and coming back does not lose the conversation. */
+const savedAs = (businessId: string) => `tillwise-conversation:${businessId}`;
+const keepOpen = (businessId: string, id: string | undefined) => {
   try {
-    if (id) sessionStorage.setItem(SAVED, id);
-    else sessionStorage.removeItem(SAVED);
+    if (id) sessionStorage.setItem(savedAs(businessId), id);
+    else sessionStorage.removeItem(savedAs(businessId));
   } catch {
     // Storage can be switched off. The conversation is still in the history.
   }
@@ -87,7 +87,8 @@ export function CopilotProvider({ brief, children }: { brief: Brief; children: R
   const abort = useRef<AbortController | null>(null);
   const router = useRouter();
   const path = usePathname();
-  const { setLayer } = useUi();
+  const { setLayer, session } = useUi();
+  const remember = (id: string | undefined) => keepOpen(session.businessId, id);
 
   const update = (change: (reply: Reply) => Reply) =>
     setMessages((current) => current.map((message, index) => (index === current.length - 1 && message.role === "assistant" ? change(message) : message)));
@@ -115,11 +116,10 @@ export function CopilotProvider({ brief, children }: { brief: Brief; children: R
   useEffect(() => {
     let id: string | null = null;
     try {
-      id = sessionStorage.getItem(SAVED);
+      id = sessionStorage.getItem(savedAs(session.businessId));
     } catch {
       return;
     }
-    // Another business's conversation, or one that is gone, is simply not found.
     if (id) open(id).catch(() => remember(undefined));
     // Once, when the app opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps

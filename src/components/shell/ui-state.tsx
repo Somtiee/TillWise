@@ -60,6 +60,7 @@ export type Entry =
   | { kind: "confirm"; command: string; input: Record<string, unknown>; title: string; note: string; label: string; ask?: { field: "reason" | "name"; label: string; placeholder?: string; value?: string }; danger?: boolean };
 
 export interface Session {
+  businessId: string;
   businessName: string;
   currency: string;
   /** Today's date where the business trades. */

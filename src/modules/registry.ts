@@ -1,6 +1,7 @@
 import { AppError } from "@/core/errors";
 import type { Command, Operation, Query } from "@/core/operations";
 import * as accounts from "./accounts";
+import * as ai from "./ai";
 import * as analysis from "./analysis";
 import * as attention from "./attention";
 import * as conversations from "./conversations";
@@ -150,6 +151,7 @@ export const operations: readonly Operation[] = [
   documents.compareDocuments,
   conversations.listConversations,
   conversations.getConversation,
+  ai.setAiAnswers,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

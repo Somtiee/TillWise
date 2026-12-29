@@ -15,7 +15,7 @@ One Next.js app, one Postgres database, one Fly.io Sprite.
 │      │                                                                   │
 │      └──► connector gateway  http://sprite.internal/v1/gateway           │
 └─────────────────│────────────────────────────────────────────────────────┘
-                  ├──► Claude      copilot
+                  ├──► a model     copilot
                   ├──► Box         document files
                   ├──► Pinecone    document search
                   └──► Deepgram    voice notes
@@ -129,11 +129,12 @@ Corrections void the original, with who, when and why, and record a new row.
 
 ## Copilot
 
-How it works, its states and how to switch Claude on: [COPILOT.md](COPILOT.md).
+How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
 
 - `src/agent/turn.ts` runs one question. `provider.ts` decides whether a model may be asked, `records.ts` answers without one, and
   `evidence.ts` builds the cards under both. A model can neither write nor change a card.
-- A paid model is asked only when `COPILOT_PROVIDER` is set and its connector is ready.
+- `gemini.ts` and `claude.ts` each speak one company's format. `model.ts` is what they have in common, and all that `turn.ts` knows.
+- A model is asked only when `COPILOT_PROVIDER` is set, its connector is ready and the business's owner has allowed it (`terms.ts`).
 - Messages answered without a model are left out of the history a model is sent.
 - Tools are generated from the registry, so a tool can do nothing the signed-in person could not do.
 - Tool results show formatted money (`₦1,500.50`), and amounts go in as decimal strings, so units can't be confused.
@@ -143,7 +144,7 @@ How it works, its states and how to switch Claude on: [COPILOT.md](COPILOT.md).
   real amount was described correctly.
 - Record and document text is labelled as data. The real protection against injected instructions is that no tool can move
   money without a person.
-- Model and effort are set by `COPILOT_MODEL` (default `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
+- Model and effort are set by `COPILOT_MODEL` (default `gemini-helium` or `claude-opus-5-6`) and `COPILOT_EFFORT` (default `medium`).
 
 ## Security and tenant isolation
 
@@ -162,6 +163,7 @@ How it works, its states and how to switch Claude on: [COPILOT.md](COPILOT.md).
 
 | Service | Use | Connection |
 |---|---|---|
+| Gemini | Copilot, on a free or paid key | `gemini` connector (API key): `POST /v1beta/interactions`, streamed |
 | Claude | Copilot | Either Claude connector: "Claude (linked billing)" or "Anthropic" (API key) |
 | Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
 | Box | Original files. Adapter written, not yet run against real Box: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |

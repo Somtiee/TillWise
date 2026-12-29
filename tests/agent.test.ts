@@ -6,7 +6,7 @@ import { dailyLimit, forgetProviderState, liveModel, providerStatus } from "@/ag
 import { tools } from "@/agent/tools";
 import { runTurn, type TurnEvent } from "@/agent/turn";
 import type { Ctx } from "@/core/context";
-import { decide, addMember, everything, newBusiness, newProduct, query } from "./helpers";
+import { addMember, allowAi, decide, everything, newBusiness, newProduct, query } from "./helpers";
 
 type Reply = { stop_reason: string; content: any[] } | { status: number; body?: object };
 
@@ -77,7 +77,7 @@ beforeEach(async () => {
   connectors = {
     connections: [{ provider: "claude", gateway_base_url: `${process.env.SPRITES_GATEWAY_URL}/claude/conn_1` }],
   };
-  owner = await newBusiness();
+  owner = await allowAi(await newBusiness(), "claude");
 });
 afterEach(() => expect(script).toEqual([]));
 
@@ -148,7 +148,7 @@ describe("copilot", () => {
 
     const manager = await addMember(owner, "manager");
     await expect(turn(manager, "Hi", [], done.conversationId)).rejects.toThrow(/not found/);
-    await expect(turn(await newBusiness(), "Hi", [], done.conversationId)).rejects.toThrow(/not found/);
+    await expect(turn(await allowAi(await newBusiness(), "claude"), "Hi", [], done.conversationId)).rejects.toThrow(/not found/);
   });
 
   it("asks for confirmation of harmless-looking changes too, but answers and reports go straight through", async () => {
@@ -211,10 +211,10 @@ describe("the provider's state", () => {
   };
 
   it("never spends without being switched on, even when a connector is ready", async () => {
-    for (const setting of ["", "Claude", "true", "yes"]) {
+    for (const setting of ["", "Claude", "Gemini", "true", "yes"]) {
       vi.stubEnv("COPILOT_PROVIDER", setting);
-      expect(await state({ connections: [claude()] })).toMatchObject({ state: "connected", live: false, detail: expect.stringContaining("switched off") });
-      expect(await liveModel()).toBeNull();
+      expect(await state({ connections: [claude(), claude({ provider: "gemini" })] })).toMatchObject({ state: "connected", live: false, detail: expect.stringContaining("not switched on") });
+      expect(await liveModel(owner.business)).toBeNull();
       const { done } = await turn(owner, "Who owes me money?", []);
       expect(done.engine).toBe("records");
     }
@@ -241,14 +241,15 @@ describe("the provider's state", () => {
     vi.stubEnv("COPILOT_MODEL", "other-1");
     expect(await state({ connections: [claude()] })).toMatchObject({ state: "not_configured", live: false });
     expect(await state({ connections: [claude({ provider: "custom", provider_account_name: "Other-AI" })] })).toMatchObject({ state: "connected", live: true });
-    expect((await turn(owner, "Hello", [say("Hi.")])).done.model).toBe("Other");
+    // A yes to one company is not a yes to another.
+    expect((await turn(owner, "Hello", [])).done.engine).not.toBe("model");
+    expect((await turn(await allowAi(owner, "compatible"), "Hello", [say("Hi.")])).done.model).toBe("Other");
     expect(requests[0]!.body).toMatchObject({ model: "other-1" });
     expect(requests[0]!.body.fallbacks).toBeUndefined();
     vi.stubEnv("COPILOT_MODEL", "");
   });
 
   it.each([
-    [402, {}, "usage_limit"],
     [401, {}, "unavailable"],
     [403, { error: "forbidden" }, "restricted"],
     [429, {}, "temporary_failure"],
@@ -263,11 +264,22 @@ describe("the provider's state", () => {
     expect((await providerStatus()).state).toBe("connected");
   });
 
+  it("answers from the records once the provider has no questions left, and does not keep asking it", async () => {
+    const { done } = await turn(owner, "What are my sales?", [{ status: 402 }]);
+    expect(done).toMatchObject({ engine: "records", model: undefined });
+    expect((await providerStatus()).state).toBe("usage_limit");
+    expect((await turn(owner, "Who owes me money?", [], done.conversationId)).done.engine).toBe("records");
+    expect(requests).toHaveLength(1);
+    const saved = await query(owner, "get_conversation", { conversationId: done.conversationId });
+    expect(saved.messages.map((message: any) => message.role)).toEqual(["user", "assistant", "user", "assistant"]);
+  });
+
   it("stops at the daily limit, and still answers from the records", async () => {
     vi.stubEnv("COPILOT_DAILY_LIMIT", "0");
-    await expect(turn(owner, "Hello", [])).rejects.toThrow(/Today's limit/);
+    const { events, done } = await turn(owner, "What are my sales?", []);
+    expect(done).toMatchObject({ engine: "records", model: undefined });
+    expect(events.find((event) => event.type === "text")!.text).toMatch(/^There are no Claude questions left for now, so TILLWISE answered this one without AI\./);
     expect(requests).toEqual([]);
-    expect((await turn(owner, "What are my sales?", [], undefined, true)).done.engine).toBe("records");
     // Something that is not a number is no limit anyone chose, so it allows nothing.
     vi.stubEnv("COPILOT_DAILY_LIMIT", "lots");
     expect(dailyLimit()).toBe(0);

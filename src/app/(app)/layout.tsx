@@ -26,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       session={{
+        businessId: ctx.business.id,
         businessName: ctx.business.name,
         currency: ctx.business.currency,
         today: today(ctx.business.timezone),

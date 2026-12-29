@@ -1,13 +1,18 @@
 /**
- * Which model, if any, answers. Two separate things have to be true before a question is sent anywhere that costs money:
- * the owner has switched a provider on (COPILOT_PROVIDER), and the Sprites gateway says its connector is ready. Finding a
- * connector is never permission to use it. In every other case the copilot answers from the records without a model.
+ * Which model, if any, answers. Three separate things have to be true before a question is sent anywhere: the server's
+ * owner has switched a provider on (COPILOT_PROVIDER), the Sprites gateway says its connector is ready, and the business's
+ * owner has allowed it (terms.ts). Finding a connector is never permission to use it. In every other case the copilot
+ * answers from the records without a model.
  *
  * The app holds no key and knows no gateway address or connector id: it asks the gateway each time.
  */
-import Anthropic from "@anthropic-ai/sdk";
+import type { Business } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { CLAUDE, listConnectors, matchesConnector } from "@/integrations/gateway";
+import { claudeExtras, EFFORTS, messagesAdapter } from "./claude";
+import { geminiAdapter, THINKING_LEVELS } from "./gemini";
+import { type Adapter, ModelError } from "./model";
+import { type Permission, permissionOf, type ProviderChoice, switchedOn } from "./terms";
 
 export type ProviderState = "connected" | "not_configured" | "restricted" | "unavailable" | "usage_limit" | "temporary_failure";
 
@@ -21,76 +26,80 @@ export const STATE_LABELS: Record<ProviderState, string> = {
 };
 
 export interface ProviderStatus {
+  provider: ProviderChoice;
   /** The provider this is about, whether or not it is in use. */
   name: string;
   model: string;
   state: ProviderState;
-  /** True only when questions really are sent to this model. Nothing may say "Claude" is answering without it. */
+  /** True only when questions really are sent to this model. Nothing may name a model as answering without it. */
   live: boolean;
   detail: string;
   /** Fly's own page for connecting it. For owners. */
   setupUrl?: string;
-  setup?: string;
 }
 
-type Message = Anthropic.Beta.BetaMessageParam;
-export interface ModelRequest {
-  system: string;
-  tools: Anthropic.Beta.BetaTool[];
-  messages: Message[];
+/** The same, for one business. */
+export interface BusinessStatus extends ProviderStatus {
+  /** What the business's owner decided, or null when there is no working model to decide about. */
+  permission: Permission | null;
 }
 
 interface Provider {
   name: string;
   /** Connector names in the gateway, in order of preference. */
   connectors: readonly string[];
-  /** Added to the connector's address, for services that keep this interface on a path of its own. */
-  path: string;
   model: string;
-  /** Whatever this provider's requests need besides the conversation. */
-  extras(): Partial<Parameters<Anthropic["beta"]["messages"]["stream"]>[0]>;
+  /** What people are told when the provider refuses this server. */
+  refused: string;
+  adapter(address: string): Adapter;
 }
-
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
-type Effort = (typeof EFFORTS)[number];
 
 const env = (name: string) => process.env[name]?.trim() || undefined;
 
-const claude = (): Provider => ({
-  name: "Claude",
-  connectors: CLAUDE,
-  path: "",
-  model: env("COPILOT_MODEL") ?? "claude-opus-5-6",
-  extras() {
-    const effort = (env("COPILOT_EFFORT") ?? "medium") as Effort;
-    if (!EFFORTS.includes(effort)) throw new Error(`COPILOT_EFFORT must be one of ${EFFORTS.join(", ")}`);
+function effort<Level extends string>(levels: readonly Level[]): Level {
+  const chosen = (env("COPILOT_EFFORT") ?? "medium") as Level;
+  if (!levels.includes(chosen)) throw new Error(`COPILOT_EFFORT must be one of ${levels.join(", ")}`);
+  return chosen;
+}
+
+const PROVIDERS: Record<ProviderChoice, () => Provider> = {
+  gemini: () => {
+    const model = env("COPILOT_MODEL") ?? "gemini-helium";
     return {
-      // A saved conversation is continued after the tools or the instructions have been improved. Claude then leaves out
-      // its own earlier reasoning instead of refusing the conversation.
-      thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-      output_config: { effort },
-      cache_control: { type: "ephemeral" },
-      fallbacks: "default",
-      betas: ["thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"],
+      name: "Gemini",
+      connectors: ["gemini"],
+      model,
+      refused: "Google refused this server. The project in Google AI Studio may need to be verified, or this Sprite may not be allowed to use the connector.",
+      adapter: (address) => geminiAdapter(address, model, effort(THINKING_LEVELS)),
     };
   },
-});
-
-/** Any service that speaks the same Messages interface, through a connector of its own. None has been tried yet. */
-const compatible = (): Provider => ({
-  name: env("COPILOT_COMPATIBLE_NAME") ?? "Another model",
-  connectors: [env("COPILOT_COMPATIBLE_CONNECTOR")?.toLowerCase() ?? ""],
-  path: env("COPILOT_COMPATIBLE_PATH") ?? "",
-  model: env("COPILOT_MODEL") ?? "",
-  extras: () => ({}),
-});
-
-/** What the owner switched on. Anything but these two words means no paid use, and a typing mistake is no exception. */
-const switchedOn = () => {
-  const choice = env("COPILOT_PROVIDER");
-  return choice === "claude" || choice === "compatible" ? choice : null;
+  claude: () => {
+    const model = env("COPILOT_MODEL") ?? "claude-opus-5-6";
+    return {
+      name: "Claude",
+      connectors: CLAUDE,
+      model,
+      refused: "This server is not allowed to use Claude.",
+      adapter: (address) => messagesAdapter(address, model, claudeExtras(effort(EFFORTS))),
+    };
+  },
+  /** Any service that speaks the same Messages interface as Claude, through a connector of its own. None has been tried yet. */
+  compatible: () => {
+    const name = env("COPILOT_COMPATIBLE_NAME") ?? "Another model";
+    const model = env("COPILOT_MODEL") ?? "";
+    return {
+      name,
+      connectors: [env("COPILOT_COMPATIBLE_CONNECTOR")?.toLowerCase() ?? ""],
+      model,
+      refused: `This server is not allowed to use ${name}.`,
+      adapter: (address) => messagesAdapter(address + (env("COPILOT_COMPATIBLE_PATH") ?? ""), model),
+    };
+  },
 };
-const chosen = () => (switchedOn() === "compatible" ? compatible() : claude());
+
+/** With nothing switched on, Gemini is the one to describe, because its free plan is the easiest to start with. */
+const choice = (): ProviderChoice => switchedOn() ?? "gemini";
+const chosen = () => PROVIDERS[choice()]();
 
 const CONNECTORS_FOR_MS = 60_000;
 const FAILURE_FOR_MS = 5 * 60_000;
@@ -123,75 +132,77 @@ const find = <Item extends { provider: string; provider_account_name?: unknown }
 
 export async function providerStatus(): Promise<ProviderStatus> {
   const provider = chosen();
-  const on = switchedOn() !== null;
   const { name, model } = provider;
   const list = await gatewayList();
-  const about = (state: ProviderState, detail: string, live = false, more: Partial<ProviderStatus> = {}): ProviderStatus => ({ name, model, state, detail, live, ...more });
+  const about = (state: ProviderState, detail: string, live = false, more: Partial<ProviderStatus> = {}): ProviderStatus => ({ provider: choice(), name, model, state, detail, live, ...more });
 
   if (!list) return about("unavailable", "The Sprites connector gateway did not answer, so there is no way to reach a model from here.");
   if (find(list.connections, provider)?.gateway_base_url) {
-    if (!on) return about("connected", `${name} is connected to this server, but paid use is switched off. No question is sent to it.`);
+    if (!switchedOn()) return about("connected", `${name} is connected to this server but not switched on. No question is sent to it.`);
     if (!model) return about("not_configured", "No model has been chosen for this provider.");
     if (failure && Date.now() - failure.at < FAILURE_FOR_MS) return about(failure.state, failure.detail, true);
-    return about("connected", `Questions are answered by ${name}.`, true);
+    return about("connected", `Questions go to ${name} for each business whose owner allows it.`, true);
   }
   const denied = find(list.restricted, provider);
   if (denied) return about("restricted", `A ${name} connector exists, but this server may not use it. ${denied.access_reason ?? "Its access policy leaves this Sprite out."}`);
-  const offered = find(list.available, provider);
-  return about("not_configured", `No ${name} connector has been set up for this server.`, false, { setup: offered?.setup ?? undefined, setupUrl: offered?.setup_url ?? undefined });
+  return about("not_configured", `No ${name} connector has been set up for this server.`, false, { setupUrl: find(list.available, provider)?.setup_url ?? undefined });
+}
+
+export async function businessStatus(business: Business): Promise<BusinessStatus> {
+  const status = await providerStatus();
+  if (!status.live) return { ...status, permission: null };
+  const permission = permissionOf(business);
+  if (permission === "yes") return { ...status, permission };
+  const why =
+    permission === "country"
+      ? `${status.name}’s free plan can’t be used for a business in this country, so no question from ${business.name} is sent to it.`
+      : `AI is switched off for ${business.name}, so nothing is sent to ${status.name}.`;
+  return { ...status, permission, live: false, detail: why };
 }
 
 export interface LiveModel {
   name: string;
-  model: string;
-  stream(request: ModelRequest): ReturnType<Anthropic["beta"]["messages"]["stream"]>;
+  adapter: Adapter;
+  /** The provider has said that there are no questions left for now, so there is no point in asking. */
+  usedUp: boolean;
 }
 
-/** The model to ask, or null when the copilot has to answer without one. */
-export async function liveModel(): Promise<LiveModel | null> {
-  if (!(await providerStatus()).live) return null;
+/** The model to ask for this business, or null when the copilot has to answer without one. */
+export async function liveModel(business: Business): Promise<LiveModel | null> {
+  const { live, state } = await businessStatus(business);
+  if (!live) return null;
   const provider = chosen();
-  const address = find((await gatewayList())!.connections, provider)!.gateway_base_url!;
-  // The gateway replaces this placeholder with the real credential. The SDK will not send a request without a key.
-  const client = new Anthropic({ baseURL: address.replace(/\/$/, "") + provider.path, apiKey: "sprites", authToken: null });
-  return {
-    name: provider.name,
-    model: provider.model,
-    stream: (request) => client.beta.messages.stream({ model: provider.model, max_tokens: 16_000, ...provider.extras(), ...request }),
-  };
+  const address = find((await gatewayList())!.connections, provider)!.gateway_base_url!.replace(/\/$/, "");
+  return { name: provider.name, adapter: provider.adapter(address), usedUp: state === "usage_limit" };
 }
 
 export const modelAnswered = () => void (failure = null);
 
 /** Turns a provider's error into one of our states, by its status and code. The wording of an error is never relied on. */
-export function modelFailed(error: unknown): AppError {
-  if (!(error instanceof Anthropic.APIError)) throw error;
-  console.error("Model request failed", error.status, error.type, error.errorCode);
-  const at = Date.now();
-  const gatewayCode = JSON.stringify(error.error ?? "");
-  const { name } = chosen();
+export function modelFailed(error: unknown): { state: ProviderState; error: AppError } {
+  if (!(error instanceof ModelError)) throw error;
+  const { status, code } = error;
+  console.error("Model request failed", status, code);
+  const { name, refused } = chosen();
   const [state, detail]: [ProviderState, string] =
-    error.status === 402 || error.errorCode === "enforced_spend_limit_reached"
-      ? ["usage_limit", `${name}'s spending limit has been reached, or its account has no credit left.`]
-      : error.status === 401
+    status === 402 || code === "quota_exceeded" || code.includes("enforced_spend_limit_reached")
+      ? ["usage_limit", `${name} has no questions left for now.`]
+      : status === 401
         ? ["unavailable", `${name} did not accept this server's connection. It needs to be linked again.`]
-        : error.status === 403
-          ? ["restricted", `This server is not allowed to use ${name}.`]
-          : error.status === 503 && gatewayCode.includes("connection_refresh_on_hold")
+        : status === 403
+          ? ["restricted", refused]
+          : status === 503 && code.includes("connection_refresh_on_hold")
             ? ["unavailable", `The link to ${name} has run out and has to be renewed in the Fly.io dashboard.`]
-            : error.status === undefined || error.status === 408 || error.status === 429 || error.status >= 500
+            : status === undefined || status === 408 || status === 429 || status >= 500
               ? ["temporary_failure", `${name} is busy or can't be reached right now.`]
               : ["unavailable", `${name} could not take this question.`];
   // One question it could not take says nothing about the next one.
-  if (![400, 404, 413, 422].includes(error.status ?? 0)) failure = { at, state, detail };
-  return new AppError("unavailable", `${detail} Your records are not affected.`);
+  if (![400, 404, 413, 422].includes(status ?? 0)) failure = { at: Date.now(), state, detail };
+  return { state, error: new AppError("unavailable", `${detail} Your records are not affected.`) };
 }
 
-/** TILLWISE's own ceiling, so that a public address can never run up a bill. */
+/** TILLWISE's own ceiling, so that a public address can never run up a bill or use up everyone's questions at once. */
 export const dailyLimit = () => {
   const limit = Number(env("COPILOT_DAILY_LIMIT") ?? 50);
   return Number.isInteger(limit) && limit >= 0 ? limit : 0;
 };
-export function dailyLimitReached(): AppError {
-  return new AppError("unavailable", `Today's limit of ${dailyLimit()} questions to ${chosen().name} has been used. TILLWISE can still answer from your records.`);
-}

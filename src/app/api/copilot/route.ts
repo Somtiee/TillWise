@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { providerStatus, STATE_LABELS } from "@/agent/provider";
+import { businessStatus, STATE_LABELS } from "@/agent/provider";
 import { runTurn } from "@/agent/turn";
 import { getCtx } from "@/auth/session";
 import { errorBody, readJson, respond } from "../respond";
@@ -9,9 +9,9 @@ const turnInput = z.object({ conversationId: z.uuid().optional(), text: z.string
 /** Whether a model is answering, and what stands in the way when none is. Asks the connector gateway, never the model. */
 export function GET() {
   return respond(async () => {
-    const { role } = await getCtx();
-    const { setup, setupUrl, ...status } = await providerStatus();
-    return { ...status, label: STATE_LABELS[status.state], ...(role === "owner" && { setup, setupUrl }) };
+    const { role, business } = await getCtx();
+    const { setupUrl, ...status } = await businessStatus(business);
+    return { ...status, label: STATE_LABELS[status.state], ...(role === "owner" && { setupUrl }) };
   });
 }
 

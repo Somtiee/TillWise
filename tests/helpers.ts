@@ -65,3 +65,9 @@ export const newProduct = async (ctx: Ctx, fields: object = {}): Promise<string>
   })).productId;
 
 export const everything = { from: "2000-01-01", to: "2100-01-01" };
+
+/** The owner's yes to AI, as the session would carry it on the next request. */
+export async function allowAi(owner: Ctx, agreedTo: string): Promise<Ctx> {
+  await execute(owner, "set_ai_answers", { on: true, agreedTo });
+  return { ...owner, business: { ...owner.business, preferences: { ...owner.business.preferences, ai: agreedTo } } };
+}

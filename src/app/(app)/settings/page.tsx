@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { AiSwitch } from "@/components/ai-switch";
+import { currentTerms, permissionOf } from "@/agent/terms";
 import { dailyLimit, type ProviderStatus, providerStatus, STATE_LABELS } from "@/agent/provider";
 import { BusinessCard, type BusinessDetails } from "@/components/business-details";
 import { businessDetails } from "@/modules/profile";
@@ -27,6 +29,27 @@ const CONNECTIONS = [
   { name: "Deepgram", use: "Turns speech into text" },
 ];
 
+/** What the owner of this server does to connect each kind of model. */
+const STEPS: Record<ProviderStatus["provider"], { steps: string[]; cost: string }> = {
+  gemini: {
+    steps: [
+      "Create a free key in Google AI Studio. Leave billing switched off.",
+      "Paste the key on the Fly.io page below, never into TILLWISE, and allow only this server to use it.",
+      "Set COPILOT_PROVIDER=gemini on the server and restart it. Nothing is sent to Google before that.",
+    ],
+    cost: "On the free plan questions cost nothing, and Google limits how many there are.",
+  },
+  claude: {
+    steps: [
+      "You need a Claude organisation that pays Anthropic for the API. A Claude chat subscription is not enough.",
+      "Link it to this server from Fly.io. Claude’s own page then asks an admin to approve it. Set a monthly spending limit there.",
+      "Set COPILOT_PROVIDER=claude on the server and restart it. Nothing is sent to Claude before that.",
+    ],
+    cost: "After that every question costs money.",
+  },
+  compatible: { steps: ["Follow docs/COPILOT.md to connect a service of your own."], cost: "It may cost money." },
+};
+
 /** The model behind the copilot, as the connector gateway reports it now. */
 function ModelRow({ status, isOwner }: { status: ProviderStatus; isOwner: boolean }) {
   const connected = status.state === "connected";
@@ -34,19 +57,15 @@ function ModelRow({ status, isOwner }: { status: ProviderStatus; isOwner: boolea
   return (
     <li className="py-3 first:pt-0">
       <div className="flex items-center justify-between gap-4">
-        <span><span className="block font-medium">{status.name}</span><span className="block text-sm text-muted">Writes the operations manager&rsquo;s answers</span></span>
-        <Chip tone={fine ? "ok" : "warn"} icon={fine ? "check" : undefined}>{connected && !status.live ? "Connected, switched off" : STATE_LABELS[status.state]}</Chip>
+        <span><span className="block font-medium">{status.name}</span><span className="block text-sm text-muted">Writes the operations manager&rsquo;s answers where it is allowed</span></span>
+        <Chip tone={fine ? "ok" : "warn"} icon={fine ? "check" : undefined}>{connected && !status.live ? "Connected, not switched on" : STATE_LABELS[status.state]}</Chip>
       </div>
       <p className="mt-2 text-sm text-pretty text-muted">{status.detail}{!status.live && " Meanwhile the operations manager works in test mode, from your records and without AI."}</p>
       {isOwner && !status.live && (
         <div className="mt-3 rounded-control bg-sunken px-3.5 py-3 text-sm">
           <p className="font-semibold">To switch it on</p>
-          <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-pretty marker:text-muted">
-            <li>You need a Claude organisation that pays Anthropic for the API. A Claude chat subscription is not enough.</li>
-            <li>Link it to this server from Fly.io. Claude&rsquo;s own page then asks an admin to approve it. Set a monthly spending limit there.</li>
-            <li>Set <code className="font-semibold">COPILOT_PROVIDER=claude</code> on the server and restart it. TILLWISE asks no questions of the model before that.</li>
-          </ol>
-          <p className="mt-2 text-pretty text-muted">After that every question costs money. TILLWISE stops at {dailyLimit()} questions a day.</p>
+          <ol className="mt-1.5 list-decimal space-y-1.5 pl-5 text-pretty marker:text-muted">{STEPS[status.provider].steps.map((step) => <li key={step}>{step}</li>)}</ol>
+          <p className="mt-2 text-pretty text-muted">{STEPS[status.provider].cost} TILLWISE stops at {dailyLimit()} questions a day.</p>
           {status.setupUrl && <ButtonLink href={status.setupUrl} target="_blank" rel="noreferrer" size="sm" className="mt-3">Open the Fly.io page</ButtonLink>}
         </div>
       )}
@@ -64,6 +83,8 @@ export default async function SettingsPage() {
     runQuery(ctx, listProductCategories, {}) as unknown as Promise<CategoryRow[]>,
     providerStatus(),
   ]);
+  const terms = currentTerms();
+  const permission = permissionOf(business);
   const storage = storageStatus();
   const facts = [
     { label: "Currency", value: business.currency },
@@ -94,6 +115,11 @@ export default async function SettingsPage() {
         <Card title="Taxes on sales" order={3}><TaxList taxes={taxes} /></Card>
         {hasRole(role, "manager") && <Card title="Product categories" order={4}><CategoryList kind="product" rows={productCategories} /></Card>}
         {hasRole(role, "manager") && <Card title="Expense categories" order={5}><CategoryList kind="expense" rows={expenseCategories} /></Card>}
+        {terms && model.live && (
+          <Card title={<span id="ai" className="scroll-mt-24">AI answers for {business.name}</span>} order={6}>
+            <AiSwitch name={model.name} terms={terms} on={permission === "yes"} blocked={permission === "country"} isOwner={role === "owner"} isDemo={business.isDemo} />
+          </Card>
+        )}
         <Card title={<span id="connections" className="scroll-mt-24">Connections</span>} order={6}>
           <ul className="divide-y divide-line">
             <ModelRow status={model} isOwner={role === "owner"} />
