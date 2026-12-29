@@ -60,8 +60,11 @@ key is the right choice.
 4. **Turn it on** in the Sprite's `.env`: `COPILOT_PROVIDER=gemini`, and restart. If the project pays, add `COPILOT_GEMINI_PLAN=paid`.
 
 One key serves every business, so they share its questions. When Google says there are none left, or `COPILOT_DAILY_LIMIT` is reached, TILLWISE
-answers from the records and says so. Requests go to the Interactions API with `store: false`, so Google is asked not to keep the conversation for
-later use. The default model is `gemini-helium`.
+answers from the records and says so. The default model is `gemini-helium`.
+
+Google recommends its newer Interactions API, but the Sprites connector refuses it ("endpoint is not supported"), so the adapter uses
+`streamGenerateContent`, with `store: false` so that no copy is kept in the project's logs. Google is often busy for a few seconds (503), so the
+adapter waits and asks up to three more times.
 
 ## Switching Claude on
 

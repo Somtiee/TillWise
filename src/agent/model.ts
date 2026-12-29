@@ -32,9 +32,8 @@ export interface Adapter {
   ask(request: ModelRequest): AsyncGenerator<string, ModelReply>;
 }
 
-/** Which model family wrote a stored answer. One family can't read another's reasoning or tool calls. */
-export const formatOf = (content: unknown[]): Format =>
-  content.some((block) => ["model_output", "thought", "function_call"].includes((block as { type: string }).type)) ? "gemini" : "messages";
+/** Which model family wrote a stored answer. One family can't read another's reasoning or tool calls. Gemini's parts have no type. */
+export const formatOf = (content: unknown[]): Format => (content.some((block) => !("type" in (block as object))) ? "gemini" : "messages");
 
 /** A request that did not lead to an answer. No status means that nothing answered at all. */
 export class ModelError extends Error {

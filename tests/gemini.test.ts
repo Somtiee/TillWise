@@ -1,4 +1,4 @@
-/** Gemini behind a stand-in gateway: real HTTP and server-sent events in Google's documented format, scripted answers. */
+/** Gemini behind a stand-in gateway: real HTTP and server-sent events in the format Google was seen to send, scripted answers. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,23 +18,13 @@ let requests: { url: string; headers: any; body: any; closed: boolean }[] = [];
 let gate: Promise<void> | null = null;
 let owner: Ctx;
 
-const step = (index: number, start: object, ...deltas: object[]) => [
-  { event_type: "step.start", index, step: start },
-  ...deltas.map((delta) => ({ event_type: "step.delta", index, delta })),
-  { event_type: "step.stop", index },
-];
-const reply = (status: string, ...steps: object[][]): Reply => ({
-  events: [{ event_type: "interaction.created", interaction: { status: "in_progress" } }, ...steps.flat(), { event_type: "interaction.completed", interaction: { status } }],
-});
-const thought = (index: number, signature: string) => step(index, { type: "thought" }, { type: "thought_signature", signature });
-const say = (...parts: string[]) => reply("completed", thought(0, "sig-end"), step(1, { type: "model_output" }, ...parts.map((text) => ({ type: "text", text }))));
-/** The details arrive in two pieces, as the documentation says they may. */
-const call = (id: string, name: string, input: object, status = "requires_action") => {
-  const json = JSON.stringify(input);
-  const half = Math.floor(json.length / 2);
-  return reply(status, thought(0, `sig-${id}`), step(1, { type: "function_call", id, name, arguments: {}, signature: `call-${id}` }, { type: "arguments_delta", arguments: json.slice(0, half) }, { type: "arguments_delta", arguments: json.slice(half) }));
-};
-const broken = (code: string): Reply => ({ events: [{ event_type: "error", error: { code, message: "…" } }] });
+const chunk = (parts: object[], finishReason?: string) => ({ candidates: [{ content: { parts, role: "model" }, ...(finishReason && { finishReason }), index: 0 }] });
+/** As Google really streams it: the pieces, then an empty one that carries the reason for stopping. */
+const say = (...parts: string[]): Reply => ({ events: [...parts.map((text) => chunk([{ text }])), chunk([{ text: "", thoughtSignature: "sig-end" }], "STOP")] });
+const part = (id: string, name: string, args: object, signed = true) => ({ functionCall: { name, args, id }, ...(signed && { thoughtSignature: `sig-${id}` }) });
+const call = (id: string, name: string, args: object, finish: string | undefined = "STOP"): Reply => ({ events: [chunk([part(id, name, args)]), chunk([{ text: "" }], finish)] });
+const google = (code: number, status: string, details: object[] = []): Reply => ({ status: code, body: { error: { code, status, message: "…", details } } });
+const usedUp = [{ "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }];
 
 beforeAll(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -52,7 +42,7 @@ beforeAll(async () => {
     if ("status" in next) return response.writeHead(next.status, { "content-type": "application/json" }).end(JSON.stringify(next.body ?? {}));
     response.writeHead(200, { "content-type": "text/event-stream" });
     for (const event of next.events) {
-      response.write(`event: ${(event as any).event_type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`);
+      response.write(`data: ${JSON.stringify(event)}\r\n\r\n`);
       if (gate && JSON.stringify(event).includes('"text"')) await gate;
     }
     response.end();
@@ -88,23 +78,30 @@ async function turn(ctx: Ctx, text: string, replies: Reply[], conversationId?: s
 }
 
 describe("Gemini", () => {
-  it("answers from the records, streamed, with the request Google documents and no copy kept there", async () => {
+  it("answers from the records, streamed, with its own parts sent back untouched", async () => {
     await newProduct(owner);
     const { done, events, text } = await turn(owner, "What do we stock?", [call("a1", "list_products", { limit: 5 }), say("Rice sells ", "for ₦1,500.00.")]);
     expect(done).toMatchObject({ engine: "model", model: "Gemini", unverifiedAmounts: [] });
     expect(text).toBe("Rice sells for ₦1,500.00.");
     expect(events.filter((event) => event.type === "text")).toHaveLength(2);
     const [first, second] = requests;
-    expect(first!.url).toBe("/v1/gateway/gemini/conn_1/v1beta/interactions?alt=sse");
-    expect(first!.body).toMatchObject({ model: "gemini-helium", store: false, stream: true, generation_config: { thinking_level: "medium" } });
+    expect(first!.url).toBe("/v1/gateway/gemini/conn_1/v1beta/models/gemini-helium:streamGenerateContent?alt=sse");
+    expect(first!.body.store).toBe(false);
+    expect(first!.body.generationConfig).toEqual({ maxOutputTokens: 16_000, thinkingConfig: { thinkingLevel: "medium" } });
     expect(first!.headers["x-goog-api-key"]).toBeUndefined();
-    expect(first!.body.tools).toHaveLength(tools.length);
-    // Its own steps go back complete, signatures included, followed by the result.
-    expect(second!.body.input.slice(1)).toEqual([
-      { type: "thought", signature: "sig-a1" },
-      { type: "function_call", id: "a1", name: "list_products", arguments: { limit: 5 }, signature: "call-a1" },
-      { type: "function_result", call_id: "a1", is_error: false, result: [{ type: "text", text: expect.stringContaining("₦1,500.00") }] },
+    expect(first!.body.tools[0].functionDeclarations).toHaveLength(tools.length);
+    expect(second!.body.contents.slice(1)).toEqual([
+      { role: "model", parts: [part("a1", "list_products", { limit: 5 })] },
+      { role: "user", parts: [{ functionResponse: { id: "a1", name: "list_products", response: { result: expect.anything() } } }] },
     ]);
+    expect(JSON.stringify(second!.body.contents[2])).toContain("₦1,500.00");
+  });
+
+  it("runs several calls at once, and tells it which one failed", async () => {
+    await turn(owner, "Stock and debts?", [{ events: [chunk([part("p1", "list_products", {})]), chunk([part("p2", "get_customer", { customerId: "nobody" }, false)]), chunk([{ text: "" }], "STOP")] }, say("Done.")]);
+    const [, asked, results] = requests[1]!.body.contents;
+    expect(asked.parts).toEqual([part("p1", "list_products", {}), part("p2", "get_customer", { customerId: "nobody" }, false)]);
+    expect(results.parts.map(({ functionResponse }: any) => [functionResponse.id, functionResponse.name, Object.keys(functionResponse.response)])).toEqual([["p1", "list_products", ["result"]], ["p2", "get_customer", ["error"]]]);
   });
 
   it("flags an amount it made up", async () => {
@@ -122,36 +119,35 @@ describe("Gemini", () => {
   it("continues a conversation, and hands it to another company's model in words only", async () => {
     const { done } = await turn(owner, "Hello", [call("b1", "list_customers", {}), say("No customers yet.")]);
     await turn(owner, "Thanks", [say("Anytime.")], done.conversationId);
-    expect(requests[2]!.body.input.slice(0, requests[1]!.body.input.length)).toEqual(requests[1]!.body.input);
+    expect(requests[2]!.body.contents.slice(0, requests[1]!.body.contents.length)).toEqual(requests[1]!.body.contents);
     // Gemini's workings mean nothing to Claude, so it is given the questions and the answers only.
     vi.stubEnv("COPILOT_PROVIDER", "claude");
     await expect(turn(await allowAi(owner, "claude"), "And now?", [{ status: 400 }], done.conversationId)).rejects.toThrow(/Claude could not take this question/);
     const sent = requests[3]!.body.messages;
     expect(sent.map((message: any) => message.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
     expect(sent[1].content).toEqual([{ type: "text", text: "No customers yet." }]);
-    expect(JSON.stringify(sent)).not.toMatch(/function_call|signature|tool_result/);
+    expect(JSON.stringify(sent)).not.toMatch(/functionCall|[sS]ignature|tool_result/);
     // And back again: what Gemini wrote itself is whole, and the question Claude never answered is still there.
     vi.stubEnv("COPILOT_PROVIDER", "gemini");
     await turn(owner, "Still there?", [say("Yes.")], done.conversationId);
-    expect(requests[4]!.body.input.slice(0, requests[1]!.body.input.length)).toEqual(requests[1]!.body.input);
+    expect(requests[4]!.body.contents.slice(0, requests[1]!.body.contents.length)).toEqual(requests[1]!.body.contents);
   });
 
   it("runs no tool call that was cut short or garbled", async () => {
     const ada = { name: "Ada" };
-    await expect(turn(owner, "Add Ada", [call("c1", "create_customer", ada, "incomplete")])).rejects.toThrow(/too long to finish/);
-    await expect(turn(owner, "Add Ada", [call("c2", "create_customer", ada, "failed")])).rejects.toThrow(/could not finish/);
-    await expect(turn(owner, "Add Ada", [{ events: [...step(0, { type: "function_call", id: "x", name: "create_customer", arguments: {} }, { type: "arguments_delta", arguments: '{"name":"A' }), { event_type: "interaction.completed", interaction: { status: "requires_action" } }] }])).rejects.toThrow(/could not finish/);
-    await expect(turn(owner, "Add Ada", [broken("malformed_function_call")])).rejects.toThrow(/could not finish/);
+    await expect(turn(owner, "Add Ada", [call("c1", "create_customer", ada, "MAX_TOKENS")])).rejects.toThrow(/too long to finish/);
+    await expect(turn(owner, "Add Ada", [call("c2", "create_customer", ada, "MALFORMED_FUNCTION_CALL")])).rejects.toThrow(/could not finish/);
     // The connection ended before Google said it was finished.
-    await expect(turn(owner, "Add Ada", [{ events: step(0, { type: "function_call", id: "y", name: "create_customer", arguments: ada }) }])).rejects.toThrow(/could not finish/);
-    await expect(turn(owner, "Add Ada", [reply("completed")])).rejects.toThrow(/could not finish/);
-    await expect(turn(owner, "Add Ada", [broken("spii")])).rejects.toThrow(/Gemini declined/);
+    await expect(turn(owner, "Add Ada", [{ events: [chunk([part("c3", "create_customer", ada)])] }])).rejects.toThrow(/could not finish/);
+    await expect(turn(owner, "Add Ada", [{ events: [chunk([{ text: "" }], "STOP")] }])).rejects.toThrow(/could not finish/);
+    await expect(turn(owner, "Add Ada", [call("c4", "create_customer", ada, "SPII")])).rejects.toThrow(/Gemini declined/);
+    await expect(turn(owner, "Add Ada", [{ events: [{ promptFeedback: { blockReason: "SAFETY" } }] }])).rejects.toThrow(/Gemini declined/);
     expect(await query(owner, "list_approvals")).toEqual([]);
   });
 
   it("waits out a short limit, but not one for the day", async () => {
-    expect((await turn(owner, "Hello", [{ status: 429, body: { error: { code: "rate_limit_exceeded" } } }, { status: 503 }, say("Hi.")])).text).toBe("Hi.");
-    for (const used of [{ status: 429, body: { error: { code: "quota_exceeded" } } }, broken("quota_exceeded")]) {
+    expect((await turn(owner, "Hello", [google(429, "RESOURCE_EXHAUSTED"), google(503, "UNAVAILABLE"), say("Hi.")])).text).toBe("Hi.");
+    for (const used of [google(429, "RESOURCE_EXHAUSTED", usedUp), { events: [(google(429, "RESOURCE_EXHAUSTED", usedUp) as any).body] }]) {
       forgetProviderState();
       requests = [];
       const { done, text } = await turn(owner, "What are my sales?", [used]);
@@ -163,13 +159,15 @@ describe("Gemini", () => {
   });
 
   it.each([
-    [[{ status: 401, body: { error: { code: "authentication" } } }], "unavailable"],
-    [[{ status: 403, body: { error: { code: "permission_denied" } } }], "restricted"],
-    [[{ status: 403, body: { error: "forbidden" } }], "restricted"],
+    [[google(400, "INVALID_ARGUMENT", [{ reason: "API_KEY_INVALID" }])], "unavailable"],
+    [[google(403, "PERMISSION_DENIED")], "restricted"],
+    [[{ status: 403, body: { error: "endpoint is not supported by the Google Gemini connector" } }], "restricted"],
     [[{ status: 503, body: { error: "connection_refresh_on_hold" } }], "unavailable"],
-    [[{ status: 503 }, { status: 503 }, { status: 503 }], "temporary_failure"],
+    [Array(4).fill(google(503, "UNAVAILABLE")), "temporary_failure"],
+    // Longer than anyone should be kept waiting.
+    [[google(429, "RESOURCE_EXHAUSTED", [{ retryDelay: "58s" }])], "temporary_failure"],
     [[{ drop: true }], "temporary_failure"],
-    [[broken("service_unavailable")], "temporary_failure"],
+    [[{ events: [(google(503, "UNAVAILABLE") as any).body] }], "temporary_failure"],
   ] as [Reply[], string][])("turns a failure into a state people can act on (%#)", async (replies, state) => {
     await expect(turn(owner, "Hello", replies)).rejects.toThrow(/Your records are not affected/);
     expect((await providerStatus()).state).toBe(state);

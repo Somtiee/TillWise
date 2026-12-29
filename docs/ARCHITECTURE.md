@@ -163,7 +163,7 @@ How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
 
 | Service | Use | Connection |
 |---|---|---|
-| Gemini | Copilot, on a free or paid key | `gemini` connector (API key): `POST /v1beta/interactions`, streamed |
+| Gemini | Copilot, on a free or paid key | `gemini` connector (API key): `POST /v1beta/models/{model}:streamGenerateContent`. The connector refuses the newer Interactions API |
 | Claude | Copilot | Either Claude connector: "Claude (linked billing)" or "Anthropic" (API key) |
 | Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
 | Box | Original files. Adapter written, not yet run against real Box: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
