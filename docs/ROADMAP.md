@@ -27,7 +27,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests. A product import passed on the live site on 2026-12-28; the other kinds were tested locally |
 | Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database. Monthly report, invoice, statement, order and ZIP made on the live site on 2026-12-28 |
 | Public page | Live. Illustrations are labelled sample data |
-| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. No connector attached yet. Restart after idling not tested |
+| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. Its first connector (Gemini) was attached on 2026-12-29. Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
 | Box | Storage adapter written and tested against a stand-in only. No connector attached, no real call yet |
 | Pinecone, Deepgram | Not started |
