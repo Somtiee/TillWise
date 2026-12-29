@@ -27,8 +27,9 @@ While production uses it:
 `src/storage/box.ts` keeps the original files in Box through the Sprites connector. The gateway adds the Box credential, so none is ever in the app, and
 the connection's address is looked up from the gateway each time, so no connector id is written down.
 
-**Status: not configured.** On 29 December 2026 the gateway on the live Sprite listed Box as available and not connected. Everything below has run
-against a stand-in in the tests and **never against real Box**.
+**Status: working.** On 29 December 2026, on the live site and in the demo shop: four files were uploaded through TILLWISE and found in Box with the same
+SHA-1 as the originals, one was downloaded again unchanged, and five files were moved from the server's disk. A newer version of a test file was added and the earlier one could
+still be read. Tried only against a stand-in: a file deleted in Box, a revoked connection and a refused permission.
 
 Files go to `TILLWISE/Businesses/TW-<12 letters and digits>/` and then `Invoices`, `Receipts`, `Supplier-Quotations`, `Purchase-Orders`,
 `Delivery-Notes`, `Financial-Reports` or `Other`. The reference comes from the business's id and says nothing about who it is. A file is named
@@ -46,15 +47,13 @@ after the original, with the end of the document's id in brackets.
 folder. Use a Box account made only for TILLWISE, never one with private files in it. The connector does not pass on deleting, sharing or account settings.
 It takes at most 50 MiB up, form included, so TILLWISE stops at 49 MB, and 64 MiB down.
 
-To connect it:
+To connect another account:
 
 1. Make a free Box account for TILLWISE alone.
 2. Follow the link under Settings, "Connections", sign in to that account, and allow only this Sprite.
-3. On the Sprite run `pnpm connectors:check --try-box`. It makes the TILLWISE folder, sends a tiny file, reads it back and compares it. This settles the two
-   things Fly's notes leave open: the path for uploads (`UPLOAD` in `box.ts`) and whether downloads come back through the gateway.
+3. On the Sprite run `pnpm connectors:check --try-box`. It sends a tiny file, reads it back, adds a newer version and says whether the earlier one can
+   still be read. Stored copies of earlier report revisions rely on that. The connector cannot delete, so the test file stays in a folder of its own, `TW-000000000000`.
 4. Set `STORAGE_PROVIDER=box`, restart, and upload one file in the demo shop.
-5. Find out whether the account keeps old versions. If its plan keeps only the newest, stop using `putVersion`, or the stored copy of an earlier
-   report revision is lost. (Its figures are in Postgres either way.)
 
 Box ends a connection that has not been used for 60 days. Connect it again with the same account.
 
@@ -98,7 +97,11 @@ checked them.
 
 ### Pinecone
 
-**Status: not configured.** On 29 December 2026 the gateway listed Pinecone as available and not connected. It has run against a stand-in only.
+**Status: working.** On 29 December 2026, on the live site and in the demo shop, nine documents were indexed and found by meaning: "transport charge" finds a
+contract that says "delivery fee", and "holiday policy", which no document mentions, finds nothing. Asked from another business, the same documents were refused.
+
+Pinecone always returns the nearest passages, however far away they are. `NEAR_ENOUGH` and `SHARE_OF_BEST` in `src/modules/document-search.ts` leave out the far ones. They were set
+from 15 questions about nine documents, so look at them again when there are more.
 
 `src/integrations/pinecone.ts` makes one index (`PINECONE_INDEX`, `tillwise-documents` by default) in which Pinecone itself turns text into vectors. The free
 Starter plan allows 100 namespaces in an index, so 100 businesses.
