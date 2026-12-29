@@ -105,6 +105,9 @@ Tools are generated from `src/modules/registry.ts`, so there is no second list t
 | get_supplier_payables | `supplier_payables`, `list_purchase_orders` |
 | compare_supplier_quotations | `compare_quotations`, `quotation_price_history`, `last_prices_paid` |
 | search_business_documents, retrieve_document_content | `list_documents`, `get_document`, `read_document_text`, `compare_documents` |
+| search_documents, retrieve_document | The same names. They answer with the passage, its page and a link |
+| find_supplier_invoice, find_customer_receipt, compare_uploaded_quotations | The same names. They use the figures read from each file, never a similar passage |
+| index_business_document, reindex_document | The same names. They run at once, because they change no record |
 | generate_business_report, prepare_invoice | `generate_report` |
 | prepare_purchase_order | `create_purchase_order` (a draft) |
 | prepare_customer_followup | `create_reminder` (`follow_up`), with the wording in the reply. TILLWISE sends no messages |

@@ -48,6 +48,11 @@ export function spanIn(ctx: Ctx, text: string): Span | null {
   if (/\bthis month\b/.test(lower)) return month(now.slice(0, 7), now, "this month");
   if (/\b(?:last|previous) month\b/.test(lower)) return month(monthOf(undefined, now).previous, now, "last month");
   const year = now.slice(0, 4);
+  if (/\b(this|last|previous|past) quarter\b/.test(lower)) {
+    const start = Number(year) * 4 + Math.floor((Number(now.slice(5, 7)) - 1) / 3);
+    const first = (quarter: number) => `${Math.floor(quarter / 4)}-${String((quarter % 4) * 3 + 1).padStart(2, "0")}-01`;
+    return /\bthis quarter\b/.test(lower) ? { from: first(start), to: now, label: "this quarter" } : { from: first(start - 1), to: daysBefore(first(start), 1), label: "last quarter" };
+  }
   if (/\bthis year\b/.test(lower)) return { from: `${year}-01-01`, to: now, label: "this year" };
   if (/\blast year\b/.test(lower)) return { from: `${Number(year) - 1}-01-01`, to: `${Number(year) - 1}-12-31`, label: "last year" };
   // "may" is also an ordinary word, so it only counts beside "in" or a year.

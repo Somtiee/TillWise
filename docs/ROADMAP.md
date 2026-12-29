@@ -19,7 +19,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Gemini, through the Sprites `gemini` connector | Working. On 2026-12-29 it answered real questions on the live site, in the demo shop, on Google's free plan: its figures were checked against the records, and it drafted an expense that waited for a person. Free models are sometimes too busy, so TILLWISE moves between three |
 | Each business's own yes or no to AI | Working and covered by tests. On the live site only the demo shop uses a model |
 | Claude: adapter, tool loop, streaming, failure states | Tested against a stand-in server only. No connector attached and no real call yet: it needs a paid Claude organisation, which the owner has not authorised |
-| Sprites connector gateway | Its list was read from the real Sprite on 2026-12-29: 0 connected, 0 restricted. No request has gone through a connector |
+| Sprites connector gateway | Working. Its list is read on the real Sprite, and Gemini is called through it |
 | Business engine: products, stock ledger, sales, returns, payments, expenses, accounts, transfers, deliveries, taxes | Working on real records, covered by tests. See [ACCOUNTING.md](ACCOUNTING.md) |
 | Procurement: quotations and comparison, purchase orders with owner approval, part deliveries, supplier invoices, debts and payables, enquiries, attention list | Working on real records, covered by tests. The owner journey passed on the live site on 2026-12-28, in the demo shop |
 | Interface for all of the above, with printing and CSV export | Working. The owner journey was run in a browser at desktop and phone size |
@@ -29,8 +29,10 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Public page | Live. Illustrations are labelled sample data |
 | Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. Its first connector (Gemini) was attached on 2026-12-29. Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
-| Box | Storage adapter written and tested against a stand-in only. No connector attached, no real call yet |
-| Pinecone, Deepgram | Not started |
+| Box: folders, upload, versions, download, checks, moving files in | **Not configured.** Written and tested against a stand-in only. On 2026-12-29 the live Sprite's gateway listed it as available, not connected. See [DOCUMENTS.md](DOCUMENTS.md) |
+| Pinecone: indexing and search by meaning | **Not configured.** Written and tested against a stand-in only. On 2026-12-29 the gateway listed it as available, not connected |
+| Search inside documents by number and words, with the passage and page | Working on real files, covered by tests |
+| Deepgram | Not started |
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
@@ -45,11 +47,11 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 |---|---|---|
 | 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
 | 03 Copilot | ~~Tools, evidence, previews, saved chats, test mode~~. A real conversation with Gemini on the Sprite. Left: business memory | Main prize |
-| 04 Document vault | ~~Vault, text extraction, imports~~. Left: keep files in Box, read pictures, index in Pinecone, cited answers | Box, Pinecone |
+| 04 Document vault | ~~Vault, text extraction, imports~~. ~~Search and answers that cite the file and page~~. Left: connect Box and Pinecone and prove them, read pictures | Box, Pinecone |
 | 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
 | 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |
 | 07 Suppliers | ~~Deliveries, payments, what is owed, quotation comparison, purchase orders~~ | |
-| 08 Reports and briefings | ~~Report centre and papers~~. Left: monthly report filed to Box, scheduled morning briefing | Box |
+| 08 Reports and briefings | ~~Report centre and papers~~. Left: scheduled morning briefing | Box |
 | 09 Submission | Demo data, video, description, final security review | |
 
 If time runs short, cut from 07 and 08 first. Steps 02 to 05 are the demo.

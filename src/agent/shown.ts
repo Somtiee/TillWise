@@ -12,6 +12,8 @@ export interface CardRow {
   value?: string;
   tone?: "warn" | "danger" | "ok";
   href?: string;
+  /** Words copied from a document, shown as a quotation. */
+  quote?: string;
 }
 
 /** Evidence under an answer. The app builds it from what a tool returned, so a model can neither write nor change it. */

@@ -1,10 +1,8 @@
 import { z } from "zod";
 import { getCtx } from "@/auth/session";
 import { AppError } from "@/core/errors";
-import { withTenant } from "@/db/tenant";
+import { openDocument } from "@/documents/files";
 import { attachment } from "@/documents/inspect";
-import { locateFile } from "@/modules/documents";
-import { storeNamed } from "@/storage";
 import { respond } from "../../../respond";
 
 /**
@@ -17,8 +15,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/docu
     const ctx = await getCtx();
     const id = z.uuid().safeParse((await params).id);
     if (!id.success) throw new AppError("not_found", "Document not found");
-    const file = await withTenant({ businessId: ctx.business.id, userId: ctx.userId }, (tx) => locateFile({ ...ctx, tx }, id.data));
-    const bytes = await storeNamed(file.provider).get(file.storageId);
+    const { bytes, ...file } = await openDocument(ctx, id.data);
     answer = new Response(new Uint8Array(bytes), {
       headers: {
         "content-type": file.mimeType,

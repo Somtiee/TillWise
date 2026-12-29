@@ -3,7 +3,7 @@
  * and leaves the earlier one as it was, so what was sent to someone can always be found and compared with today.
  */
 import { createHash } from "node:crypto";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { reports, sales, users } from "@/db/schema";
 import { type Ctx, dateInput, hasRole, type TxCtx } from "@/core/context";
@@ -15,6 +15,7 @@ import { DEFAULT_OPTIONS, isPaper, isSnapshot, REPORT_KINDS, type ReportKind, ty
 import type { ReportDoc } from "@/reports/doc";
 import type { SavedReport } from "@/reports/file";
 import { trimDoc } from "@/reports/format";
+import { locateFile } from "./documents";
 import { currentLogo } from "./profile";
 import { idInput, nextNumber, pageInput, pageSizeInput } from "./shared";
 
@@ -178,6 +179,12 @@ export const getReport = defineQuery({
 export async function savedReport(ctx: TxCtx, id: string): Promise<SavedReport & { kind: ReportKind; documentId: string | null; params: ReportParams }> {
   const { report, request, stamp } = await loadReport(ctx, id);
   return { doc: report.figures, stamp, options: request.options, logo: (await currentLogo(ctx))?.bytes ?? null, kind: report.kind as ReportKind, documentId: report.documentId, params: request.params };
+}
+
+/** Where the newest filed copy of an earlier revision is kept, so a store that keeps versions can put them together. */
+export async function earlierCopy(ctx: TxCtx, { reference, revision }: { reference: string; revision: number }) {
+  const [row] = await ctx.tx.select({ documentId: reports.documentId }).from(reports).where(and(eq(reports.reference, reference), lt(reports.revision, revision), isNotNull(reports.documentId), visible(ctx))).orderBy(desc(reports.revision)).limit(1);
+  return row ? locateFile(ctx, row.documentId!) : undefined;
 }
 
 export const fileReport = defineCommand({

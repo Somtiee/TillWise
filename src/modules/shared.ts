@@ -2,7 +2,7 @@ import { type AnyColumn, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { counters } from "@/db/schema";
 import type { Ctx, TxCtx } from "@/core/context";
-import { money, safeInteger } from "@/core/money";
+import { money, parseAmount, safeInteger } from "@/core/money";
 
 export const idInput = z.uuid();
 export const reasonInput = z.string().trim().min(3).max(300);
@@ -20,6 +20,15 @@ export const periodInput = z.object({
 });
 
 export const cash = (ctx: Ctx, minor: number) => money(minor, ctx.business.currency);
+
+/** An amount as it was read off a document, in minor units. Null when it is not an amount in this currency. */
+export function amountRead(ctx: Ctx, value: string | null | undefined): number | null {
+  try {
+    return value ? parseAmount(value, ctx.business.currency) : null;
+  } catch {
+    return null;
+  }
+}
 
 /** SUM that comes back as a checked integer instead of a numeric string. */
 export const sum = (expression: AnyColumn | SQL) =>

@@ -7,8 +7,8 @@ import { submitCommand } from "@/core/operations";
 import { customers, suppliers } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import { finishReading, loadDocument, locateFile, startReading } from "@/modules/documents";
-import { storeNamed } from "@/storage";
 import { READABLE_CATEGORIES } from "./categories";
+import { openFile } from "./files";
 import { rulesFinder } from "./find";
 import { familyOf } from "./inspect";
 import { readerFor, tidy } from "./read";
@@ -37,7 +37,7 @@ export async function processDocument(ctx: Ctx, documentId: string): Promise<voi
     const family = familyOf(document.mimeType);
     const reader = readerFor(family);
     if (!reader) return void (await run(finishReading, { documentId, outcome: "no_text", method: "none", reason: WAITING }));
-    const pages = tidy(await inTime(storeNamed(file.provider).get(file.storageId).then((bytes) => reader.read(bytes))));
+    const pages = tidy(await inTime(openFile(ctx, file).then((bytes) => reader.read(bytes))));
     // A scan saved as a PDF has pages but next to no words on them.
     if (family === "pdf" && pages.reduce((total, page) => total + page.text.replace(/\s/g, "").length, 0) < 20) {
       return void (await run(finishReading, { documentId, outcome: "no_text", method: reader.name, reason: WAITING }));

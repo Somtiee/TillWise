@@ -35,10 +35,10 @@ const MAX_UNZIPPED = 100 * 1024 * 1024;
 const MAX_ENTRIES = 5_000;
 const invalid = (message: string) => new AppError("invalid", message);
 
-/** The biggest file accepted, in bytes. MAX_UPLOAD_MB changes it, up to the 50 MB that Box's direct upload takes. */
+/** The biggest file accepted, in bytes. MAX_UPLOAD_MB changes it, up to 49: Box takes 50 MiB at once, and the form around the file counts. */
 export function maxUploadBytes(): number {
   const wanted = Number(process.env.MAX_UPLOAD_MB);
-  const megabytes = Number.isFinite(wanted) && wanted > 0 ? Math.min(wanted, 50) : 20;
+  const megabytes = Number.isFinite(wanted) && wanted > 0 ? Math.min(wanted, 49) : 20;
   return Math.floor(megabytes * 1024 * 1024);
 }
 

@@ -5,7 +5,8 @@ import { AppError } from "@/core/errors";
 import { runQuery, submitCommand } from "@/core/operations";
 import { beginUpload, failUpload, findCopies, finishUpload } from "@/modules/documents";
 import { currentStore } from "@/storage";
-import type { LinkType } from "./categories";
+import type { CategoryKey, LinkType } from "./categories";
+import { storeFile } from "./files";
 import { inspectFile } from "./inspect";
 
 export interface UploadRequest {
@@ -25,6 +26,8 @@ export interface UploadRequest {
   reference?: string;
   link?: { type: LinkType; id: string };
   origin?: "uploaded" | "generated";
+  /** Where the file this one replaces is kept. A store that keeps versions then files them together. */
+  newerThan?: { provider: string; storageId: string };
 }
 
 export type UploadResult =
@@ -37,8 +40,8 @@ const resultOf = (outcome: Awaited<ReturnType<typeof submitCommand>>) => {
 };
 
 export async function uploadDocument(ctx: Ctx, request: UploadRequest): Promise<UploadResult> {
-  const store = currentStore();
-  const { fileName, claimedType, bytes, key, allowDuplicate, title, origin = "uploaded", ...about } = request;
+  currentStore(); // Refuses at once when nowhere has been chosen for files.
+  const { fileName, claimedType, bytes, key, allowDuplicate, title, newerThan, origin = "uploaded", ...about } = request;
   const file = inspectFile(fileName, claimedType, bytes);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   if (!allowDuplicate && origin === "uploaded") {
@@ -50,15 +53,15 @@ export async function uploadDocument(ctx: Ctx, request: UploadRequest): Promise<
     await submitCommand(ctx, beginUpload, { ...about, title: title || file.fileName.replace(/\.[^.]+$/, "").slice(0, 120) || file.fileName.slice(0, 120), fileName: file.fileName, mimeType: file.mimeType, sizeBytes: bytes.length, sha256, origin }, `${key}:begin`),
   );
   const documentId = begun.documentId as string;
-  let storageId: string;
+  let stored: { provider: string; storageId: string };
   try {
-    storageId = await store.put({ businessId: ctx.business.id, bytes, mimeType: file.mimeType });
+    stored = await storeFile(ctx, { businessId: ctx.business.id, documentId, fileName: file.fileName, kind: about.categoryId ? "custom" : ((about.kind ?? "general") as CategoryKey), bytes, mimeType: file.mimeType }, newerThan);
   } catch (error) {
     console.error(`Storing document ${documentId} failed`, error);
     const reason = error instanceof AppError ? error.message : "The file could not be stored. Try again";
     await submitCommand(ctx, failUpload, { documentId, reason }, `${key}:fail`);
     throw new AppError("unavailable", reason);
   }
-  resultOf(await submitCommand(ctx, finishUpload, { documentId, storageProvider: store.name, storageId, queue: queued }, `${key}:finish`));
+  resultOf(await submitCommand(ctx, finishUpload, { documentId, storageProvider: stored.provider, storageId: stored.storageId, queue: queued }, `${key}:finish`));
   return { status: "stored", documentId, queued };
 }

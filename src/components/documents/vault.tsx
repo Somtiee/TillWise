@@ -10,8 +10,8 @@ import { useSubmit } from "@/components/entry/use-entry";
 import { useUi } from "@/components/shell/ui-state";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table";
-import type { DocumentStatus } from "@/documents/categories";
-import { FileMark, StatusChip, When } from "./parts";
+import type { DocumentStatus, SearchStatus } from "@/documents/categories";
+import { FileMark, SearchMark, StatusChip, When } from "./parts";
 
 export interface VaultRow {
   id: string;
@@ -30,6 +30,7 @@ export interface VaultRow {
   uploadedBy: string | null;
   uploadedAt: string | Date;
   links: { linkId: string; label: string; href: string }[];
+  search: { status: SearchStatus; error: string | null; at: string | Date | null; parts: number | null };
 }
 
 const MOVING = ["queued", "processing"];
@@ -45,11 +46,12 @@ export function useRefreshWhile(busy: boolean) {
   }, [busy, router]);
 }
 
-export function VaultList({ rows, archived }: { rows: VaultRow[]; archived: boolean }) {
+/** `indexing` is whether this business's documents are indexed at all. Without it nothing is said about it here. */
+export function VaultList({ rows, archived, indexing }: { rows: VaultRow[]; archived: boolean; indexing: boolean }) {
   const { session } = useUi();
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const { submit, busy, error } = useSubmit("archive_documents", () => setChosen(new Set()));
-  useRefreshWhile(rows.some((row) => MOVING.includes(row.status) && !row.error));
+  useRefreshWhile(rows.some((row) => (MOVING.includes(row.status) && !row.error) || (indexing && !archived && row.search.status === "processing")));
   const here = rows.filter((row) => chosen.has(row.id));
   const toggle = (id: string) => setChosen((current) => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
   const Pick = ({ row }: { row: VaultRow }) => (
@@ -73,7 +75,7 @@ export function VaultList({ rows, archived }: { rows: VaultRow[]; archived: bool
           { header: "Choose", cell: (row) => <Pick row={row} /> },
           { header: "Document", grow: true, cell: (row) => <Name row={row} /> },
           { header: "Belongs to", cell: (row) => row.links.length ? <span className="flex flex-col whitespace-nowrap">{row.links.slice(0, 2).map((link) => <Link key={link.linkId} href={link.href} className="max-w-44 truncate text-brand hover:underline">{link.label}</Link>)}{row.links.length > 2 && <span className="text-sm text-muted">and {row.links.length - 2} more</span>}</span> : <span className="text-muted">Nothing yet</span> },
-          { header: "Status", cell: (row) => <StatusChip status={row.status} waiting={Boolean(row.error)} /> },
+          { header: "Status", cell: (row) => <span className="flex flex-col items-start gap-1"><StatusChip status={row.status} waiting={Boolean(row.error)} />{indexing && row.status !== "failed" && <SearchMark status={row.search.status} />}</span> },
           { header: "Added", cell: (row) => <span className="whitespace-nowrap"><When at={row.uploadedAt}>{(text) => text.split(",").slice(0, 2).join(",") || "\u00a0"}</When><span className="block text-sm text-muted">{row.origin === "generated" ? "Made here" : fileSize(row.sizeBytes)}</span></span> },
         ]}
         mobile={(row) => (
@@ -82,6 +84,7 @@ export function VaultList({ rows, archived }: { rows: VaultRow[]; archived: bool
               <Name row={row} />
               <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 pl-13 text-sm text-muted">
                 <StatusChip status={row.status} waiting={Boolean(row.error)} />
+                {indexing && row.status !== "failed" && <SearchMark status={row.search.status} />}
                 {row.documentDate && <span>{fullDate(row.documentDate)}</span>}
                 <span>{fileSize(row.sizeBytes)}</span>
               </div>

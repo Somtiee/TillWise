@@ -38,6 +38,7 @@ export function Evidence({ card, business }: { card: EvidenceCard; business: str
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{row.label}</span>
                   {row.detail && <span className={`block text-sm break-words ${row.tone ? TONE[row.tone] : "text-muted"}`}>{row.detail}</span>}
+                  {row.quote && <q className="mt-1 mb-0.5 block border-l-2 border-line-strong pl-2.5 text-sm break-words">{row.quote}</q>}
                 </span>
                 {row.value && <span className="shrink-0 text-right font-medium tabular-nums">{row.value}</span>}
                 {row.href && <Icon name="right" className="size-4 shrink-0 text-muted" />}

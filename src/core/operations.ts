@@ -30,7 +30,9 @@ export interface Query<S extends Schema = Schema> {
   minRole: Role;
   /** False for screens' own queries, which would only crowd the copilot's tool list. */
   copilot?: false;
-  run(ctx: TxCtx, input: z.output<S>): Promise<unknown>;
+  /** Asks a service outside this server, before the transaction opens, so a slow one never holds a database connection. */
+  gather?(ctx: Ctx, input: z.output<S>): Promise<unknown>;
+  run(ctx: TxCtx, input: z.output<S>, gathered?: unknown): Promise<unknown>;
 }
 
 export interface Prepared<S extends Schema> {
@@ -58,6 +60,8 @@ export interface Command<S extends Schema = Schema> {
   harmless?(input: z.output<S>): boolean;
   prepare(ctx: TxCtx, input: z.output<S>): Promise<Prepared<S>>;
   run(ctx: TxCtx, input: z.output<S>): Promise<{ result: Json; audit: AuditEntry }>;
+  /** Slow work with a service outside this server, started once the change is saved and not waited for. It must keep note of its own failures. */
+  afterwards?(ctx: Ctx, input: z.output<S>, result: Json): Promise<void>;
 }
 
 export type Operation = Query | Command;
@@ -92,6 +96,22 @@ function requireRole(ctx: Ctx, minimum: Role) {
   if (!hasRole(ctx.role, minimum)) throw new AppError("forbidden", `This needs the ${minimum} role`);
 }
 
+const underway = new Set<Promise<void>>();
+
+function carryOn(ctx: Ctx, command: Command, input: unknown, result: Json) {
+  if (!command.afterwards) return;
+  const work: Promise<void> = command
+    .afterwards({ ...ctx }, input as never, result)
+    .catch((error: unknown) => console.error(`What follows ${command.name} failed`, error))
+    .finally(() => underway.delete(work));
+  underway.add(work);
+}
+
+/** Resolves when nothing started by a command is still running. For tests and scripts. */
+export async function settled(): Promise<void> {
+  while (underway.size) await Promise.all(underway);
+}
+
 const scopeOf = (ctx: Ctx) => ({ businessId: ctx.business.id, userId: ctx.userId });
 
 export async function writeAudit(ctx: TxCtx, entry: AuditEntry) {
@@ -107,7 +127,8 @@ export async function writeAudit(ctx: TxCtx, entry: AuditEntry) {
 export async function runQuery(ctx: Ctx, query: Query, rawInput: unknown): Promise<unknown> {
   requireRole(ctx, query.minRole);
   const input = parse(query.input, rawInput);
-  return withTenant(scopeOf(ctx), (tx) => query.run({ ...ctx, tx }, input));
+  const gathered = await query.gather?.(ctx, input);
+  return withTenant(scopeOf(ctx), (tx) => query.run({ ...ctx, tx }, input, gathered));
 }
 
 /**
@@ -126,7 +147,8 @@ export async function submitCommand(
     .update(JSON.stringify([command.name, ctx.userId, requested]))
     .digest("hex");
 
-  return withTenant(scopeOf(ctx), async (tx) => {
+  let done: { input: unknown; result: Json } | null = null;
+  const outcome = await withTenant(scopeOf(ctx), async (tx) => {
     const txCtx: TxCtx = { ...ctx, tx };
     const key = and(
       eq(commandExecutions.businessId, ctx.business.id),
@@ -153,6 +175,7 @@ export async function submitCommand(
       const { result, audit } = await command.run(txCtx, input);
       await writeAudit(txCtx, audit);
       outcome = { status: "executed", summary, result };
+      done = { input, result };
     } else {
       // Tried as the person who will confirm it, because that is who it will run as.
       const decider: TxCtx = { ...txCtx, via: "user", role: level === "owner" ? "owner" : ctx.role };
@@ -193,6 +216,8 @@ export async function submitCommand(
     await tx.update(commandExecutions).set({ outcome }).where(key);
     return outcome;
   });
+  if (done) carryOn(ctx, command, (done as { input: unknown }).input, (done as { result: Json }).result);
+  return outcome;
 }
 
 /**
@@ -207,7 +232,8 @@ export async function decideApproval(
   note?: string,
 ): Promise<{ status: "executed" | "rejected"; summary: string; result?: Json }> {
   if (ctx.via !== "user") throw new AppError("forbidden", "Only a person can decide an approval");
-  return withTenant(scopeOf(ctx), async (tx) => {
+  let follow = () => {};
+  const decided = await withTenant(scopeOf(ctx), async (tx) => {
     const txCtx: TxCtx = { ...ctx, tx };
     const [approval] = await tx.select().from(approvals).where(eq(approvals.id, approvalId)).for("update");
     if (!approval) throw new AppError("not_found", "Approval not found");
@@ -221,8 +247,10 @@ export async function decideApproval(
     if (decision === "approve") {
       const command = findCommand(approval.command);
       requireRole(ctx, command.minRole);
-      const executed = await command.run(txCtx, parse(command.input, approval.input));
+      const input = parse(command.input, approval.input);
+      const executed = await command.run(txCtx, input);
       result = executed.result;
+      follow = () => carryOn(ctx, command, input, executed.result);
       await writeAudit(txCtx, {
         ...executed.audit,
         details: {
@@ -244,6 +272,8 @@ export async function decideApproval(
       entityId: approvalId,
       details: { command: approval.command, summary: approval.summary, note: note ?? null },
     });
-    return { status, summary: approval.summary, result };
+    return { status, summary: approval.summary, result } as const;
   });
+  follow();
+  return decided;
 }

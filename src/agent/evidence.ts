@@ -4,6 +4,7 @@
  */
 import type { Ctx } from "@/core/context";
 import type { Money } from "@/core/money";
+import { excerpt } from "@/documents/passages";
 import { showCell } from "@/reports/format";
 import { type CardRow, type EvidenceCard, shortDate, showPeriod } from "./shown";
 
@@ -26,6 +27,19 @@ const CASH = "Cash and bank as recorded in TILLWISE. Check it against your till 
 const OWED = "Owed is money still to come. It is not counted as cash.";
 
 const late = (row: { daysLate: number }): Pick<CardRow, "tone"> => (row.daysLate > 0 ? { tone: "danger" } : {});
+
+/** What a document is, in one line. */
+const paper = (row: Any) => [row.categoryName, row.party ?? row.supplier ?? row.customer, row.reference, row.documentDate && shortDate(row.documentDate)].filter(Boolean).join(" · ");
+const passage = (found: Any, question?: string) => (found ? `${found.place ? `${found.place}: ` : ""}${excerpt(found.text, question)}` : undefined);
+const charged = (line: Any) => `${line.description}${line.quantity ? `, ${line.quantity}` : ""}${line.unitPrice ? ` at ${line.unitPrice.display}` : ""}${line.place ? ` (${line.place.toLowerCase()})` : ""}`;
+const invoices = (title: string): Builder => (v, input) => ({
+  title,
+  ...some(v.results, (row: Any) => ({
+    label: row.title, detail: `${paper(row)}${row.read ? (row.checkedByPerson ? "" : " · not checked by a person yet") : " · nothing could be read"}`, value: row.total?.display, href: row.href,
+    quote: input.product && row.lines[0] ? charged(row.lines[0]) : undefined,
+  }), v.found),
+  empty: "No document of this kind was found.", notes: v.notes,
+});
 
 const CARDS: Record<string, Builder> = {
   business_summary: (v) => ({
@@ -183,6 +197,29 @@ const CARDS: Record<string, Builder> = {
     };
   },
   read_document_text: (v) => ({ title: v.title, notes: [v.note ?? `Part ${v.part} of ${v.parts} was read.`], link: { label: "Open the document", href: `/documents/${v.id}` } }),
+  search_documents: (v) => ({
+    title: v.question ? "Found in your documents" : "Documents",
+    ...some(v.results, (row: Any) => ({ label: row.title, detail: [paper(row), row.matched.join(", ").toLowerCase()].filter(Boolean).join(" · "), quote: passage(row.passages[0], v.question ?? undefined), href: row.href }), Math.max(v.results.length, v.question ? 0 : v.found)),
+    empty: "Nothing in your documents matches.",
+    notes: [...(v.note ? [v.note] : []), ...(v.question && v.results.length ? ["The words are copied from the files. Open one to see them in place."] : [])],
+    link: { label: "Search documents", href: v.question ? `/documents/search?q=${encodeURIComponent(v.question)}` : "/documents" },
+  }),
+  retrieve_document: (v, input) => ({
+    title: v.title,
+    figures: v.fields.map((field: Any) => ({ label: field.label, value: /^(Date|Due)$/.test(field.label) ? shortDate(field.value) : field.value, strong: field.label === "Total", note: field.place ?? undefined })),
+    rows: v.passages.slice(0, 3).map((found: Any) => ({ label: found.place ?? "In the text", quote: excerpt(found.text, input.question, 320), href: v.href })),
+    notes: [...(v.fields.length && v.checkedByPerson ? ["A person has checked these details."] : []), ...(v.note ? [v.note] : [])],
+    link: { label: "Open the document", href: v.href },
+  }),
+  find_supplier_invoice: invoices("Supplier invoices"),
+  find_customer_receipt: invoices("Receipts"),
+  compare_uploaded_quotations: (v) => ({
+    title: "Uploaded quotations side by side",
+    ...some(v.goods.flatMap((goods: Any) => goods.offers.map((offer: Any) => ({ goods, offer }))), ({ goods, offer }: Any) => ({
+      label: offer.supplier, detail: `${goods.name}${offer.quantity ? `, ${offer.quantity}` : ""}${offer.place ? ` · ${offer.place.toLowerCase()}` : ""}${offer.lowest ? " · lowest unit price" : ""}`, value: offer.unitPrice?.display ?? "No price", href: offer.href, ...(offer.lowest && { tone: "ok" as const }),
+    })),
+    empty: "No prices were found in uploaded quotations.", notes: v.notes, link: { label: "Open the quotations", href: "/documents?category=supplier_quotation" },
+  }),
   compare_documents: (v) => ({
     title: "Two documents side by side",
     table: {

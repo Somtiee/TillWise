@@ -37,5 +37,15 @@ export const STATUS_LABELS = {
 } as const;
 export type DocumentStatus = keyof typeof STATUS_LABELS;
 
+/** The copy used for searching by meaning, which is separate from the document itself. */
+export const SEARCH_LABELS = {
+  pending: "Not indexed yet",
+  processing: "Indexing",
+  indexed: "Indexed",
+  stale: "Needs indexing again",
+  failed: "Indexing failed",
+} as const;
+export type SearchStatus = keyof typeof SEARCH_LABELS;
+
 export const LINK_TYPES = ["sale", "purchase", "order", "quotation", "expense", "product"] as const;
 export type LinkType = (typeof LINK_TYPES)[number];

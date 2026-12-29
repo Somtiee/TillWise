@@ -363,9 +363,60 @@ async function* findPlan(s: Session): Step<Reply> {
   const search = nameWords(s.text).join(" ");
   const v = yield* use(s, "list_documents", { ...(search && { search }), ...(kind && !search && { category: kind }) }, false);
   const wider = v.total || !search ? v : yield* use(s, "list_documents", { search: nameWords(s.text)[0] }, false);
+  if (!wider.total) return yield* insidePlan(s);
   yield { type: "card", card: evidenceFor(s.ctx, "list_documents", {}, wider)! };
-  if (!wider.total) return records(`No document ${search ? `matches "${search}"` : "of that kind is in the vault"}. I looked at names, references and the words inside files.`);
   return records(`I found ${plural(wider.total, "document")}. The newest is **${wider.rows[0].title}**.`, [`Summarise the document ${wider.rows[0].title}`]);
+}
+
+/** Looks inside the files, and quotes what it found. */
+async function* insidePlan(s: Session): Step<Reply> {
+  const kind = /\bcontract|\bagreement/.test(s.lower) ? "contract" : undefined;
+  const v = yield* use(s, "search_documents", { question: s.text.slice(0, 500), ...(kind && { category: kind }) });
+  if (!v.results.length) return records(`No document matches that. I looked at names, numbers and the words inside ${plural(v.searched, "document")}.`);
+  const [top] = v.results;
+  const place = top.passages[0]?.place;
+  return records(`The closest match is **${top.title}**${place ? `, ${place.toLowerCase()}` : ""}. Its words are below, so you can judge for yourself.`, [`Summarise the document ${top.title}`]);
+}
+
+async function* datedPlan(s: Session): Step<Reply> {
+  const span = spanIn(s.ctx, s.text);
+  if (!span) return yield* findPlan(s);
+  const kind = PAPER.find(([pattern]) => pattern.test(s.lower))?.[1];
+  const v = yield* use(s, "search_documents", { ...(kind && { category: kind }), ...range(span), limit: 20 });
+  return records(v.found ? `I found **${plural(v.found, "document")}** dated ${when(span)}.` : `No ${kind ? "document of that kind" : "document"} is dated ${when(span)}.`);
+}
+
+/** "What did Northgate charge us for rice last time?" and "Find the previous invoice from Northgate". */
+async function* chargePlan(s: Session): Step<Reply> {
+  const goods = /\bcharged?\b.*?\bfor\s+(?:this|the|a|our)?\s*(.+?)(?:\s+(?:last|before|previously|the last).*)?[?.!]*$/i.exec(s.text)?.[1];
+  const product = goods && !/^(product|item|it|that|this)$/i.test(goods) ? goods.slice(0, 100) : undefined;
+  const words = goods ? s.text.replace(goods, " ") : s.text;
+  const suppliers = nameWords(words).length ? yield* named(s, "supplier", words) : [];
+  if (suppliers.length > 1) return ask("Which supplier do you mean?", suppliers.map((row) => `Find the previous invoice from ${row.name}`));
+  if (!suppliers[0] && !product) return ask("Which supplier, or which goods? Name one, as in the examples.", ["What did the supplier charge for rice last time?"]);
+  const input = { ...(suppliers[0] && { supplierId: suppliers[0].id }), ...(product && { product }), limit: 3 };
+  let v = yield* use(s, "find_supplier_invoice", input, false);
+  // Papers nobody has tied to a supplier yet still carry the name.
+  if (!v.found && suppliers[0]) v = yield* use(s, "find_supplier_invoice", { ...input, supplierId: undefined, supplier: suppliers[0].name }, false);
+  yield { type: "card", card: evidenceFor(s.ctx, "find_supplier_invoice", input, v)! };
+  if (!v.found) return records(`No uploaded invoice ${suppliers[0] ? `from ${suppliers[0].name} ` : ""}${product ? `lists ${product}` : "was found"}.`);
+  const [last] = v.results;
+  const line = product ? last.lines[0] : null;
+  const unsure = last.checkedByPerson ? "" : " Nobody has checked these figures against the paper yet.";
+  return records(line?.unitPrice ? `The last invoice with it is **${last.title}**${last.documentDate ? ` of ${shortDate(last.documentDate)}` : ""}: ${line.description} at **${line.unitPrice.display}** each${line.place ? `, on ${line.place.toLowerCase()}` : ""}.${unsure}` : `The newest is **${last.title}**${last.documentDate ? ` of ${shortDate(last.documentDate)}` : ""}${last.total ? `, for ${last.total.display}` : ""}.${v.results[1] ? ` Before it came ${v.results[1].title}${v.results[1].documentDate ? ` of ${shortDate(v.results[1].documentDate)}` : ""}.` : ""}${unsure}`);
+}
+
+/** The lowest price among uploaded quotations, or among the saved ones when no file has prices. */
+async function* uploadedQuotesPlan(s: Session): Step<Reply> {
+  const product = nameWords(s.text.replace(/\b(quot\w*|lowest|cheapest|best|unit|price\w*|offer\w*|suppliers?|where|uploaded|files?|gave|give|has|had)\b/gi, " ")).join(" ");
+  const v = yield* use(s, "compare_uploaded_quotations", { ...(product && { product }) }, false);
+  if (!v.goods.length) return yield* quotesPlan(s);
+  yield { type: "card", card: evidenceFor(s.ctx, "compare_uploaded_quotations", {}, v)! };
+  const lowest = v.goods.flatMap((goods: Any) => goods.offers.filter((offer: Any) => offer.lowest).map((offer: Any) => ({ goods, offer })))[0];
+  if (!lowest) return records("I found prices, but no two suppliers quoted different prices for the same goods, so none of them is the lowest.");
+  const { goods, offer } = lowest;
+  const document = v.documents.find((row: Any) => row.documentId === offer.documentId);
+  return records(`**${offer.supplier}** has the lowest unit price for ${goods.name}: **${offer.unitPrice.display}**, in ${document?.title ?? "its quotation"}${offer.place ? `, ${offer.place.toLowerCase()}` : ""}. Make sure the suppliers mean the same unit.${offer.checkedByPerson ? "" : " Nobody has checked this price against the file yet."}`);
 }
 
 async function* findOne(s: Session, words: string): Step<Any | null> {
@@ -624,6 +675,10 @@ const PLANS: [RegExp, Plan][] = [
   // Reading
   [/\breports?\b|\b(prepare|make|generate|create)\b.*\bstatement\b/, reportPlan],
   [/\bcompare\b.*\b(documents?|files?|invoices?|receipts?|papers?|contracts?|\.pdf|\.docx?|\.xlsx?|\.csv)\b/, comparePapersPlan],
+  [/\bquot\w*\b.*\b(lowest|cheapest)\b|\b(lowest|cheapest)\b.*\bquot|\buploaded quot/, uploadedQuotesPlan],
+  [/\b(document|paper|file|contract|agreement)s?\b.*\b(mention\w*|says?|contains?|talks? about|states?)\b|\bwhat does\b.*\b(contract|agreement|document|file)\b.*\bsay\b|\bsearch (inside|in|my|the) .*\b(documents?|files?|papers?)\b/, insidePlan],
+  [/\bcharged?\b.*\bfor\b|\b(previous|last|latest|earlier)\b.*\binvoice\b.*\bfrom\b/, chargePlan],
+  [/\b(find|show|list|get|which)\b.*\b(invoices|receipts|documents|contracts|delivery notes|bank statements)\b.*\b(quarter|month|week|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/, datedPlan],
   [/\bquot\w*\b.*\b(histor\w*|before|previous\w*|past|usual\w*|last paid|used to|paid)\b/, historyPlan],
   [/\bcompare\b.*\bquot|\bquot\w*.*\b(cheapest|better|best|side by side)\b|\b(cheapest|best)\b.*\bquot/, quotesPlan],
   [/\bsummari[sz]e\b.*\b(document|contract|file|agreement|paper|receipt|invoice)\b/, readPlan],

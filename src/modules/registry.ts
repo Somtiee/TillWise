@@ -4,8 +4,11 @@ import * as accounts from "./accounts";
 import * as ai from "./ai";
 import * as analysis from "./analysis";
 import * as attention from "./attention";
+import * as connections from "./connections";
 import * as conversations from "./conversations";
 import * as customers from "./customers";
+import * as indexing from "./document-index";
+import * as search from "./document-search";
 import * as documents from "./documents";
 import * as drafts from "./drafts";
 import * as expenses from "./expenses";
@@ -152,6 +155,18 @@ export const operations: readonly Operation[] = [
   conversations.listConversations,
   conversations.getConversation,
   ai.setAiAnswers,
+  search.searchDocuments,
+  search.retrieveDocument,
+  search.findSupplierInvoice,
+  search.findCustomerReceipt,
+  search.compareUploadedQuotations,
+  indexing.indexBusinessDocument,
+  indexing.reindexDocument,
+  indexing.indexWaitingDocuments,
+  indexing.setDocumentSearch,
+  indexing.documentSearchStatus,
+  connections.connectionHistory,
+  connections.relocateDocument,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

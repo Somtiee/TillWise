@@ -11,6 +11,7 @@
  */
 import type { Preview } from "@/core/preview";
 import type { TaxLine } from "@/core/sale-math";
+import type { SearchStatus } from "@/documents/categories";
 import type { Extraction } from "@/documents/extraction";
 import type { ImportSettings, ImportSheet } from "@/imports/types";
 import type { ReportDoc } from "@/reports/doc";
@@ -876,6 +877,12 @@ export const documents = pgTable(
     notes: text("notes"),
     customerId: uuid("customer_id"),
     supplierId: uuid("supplier_id"),
+    /** The copy in Pinecone that makes it findable by meaning: pending, processing, indexed, stale (to be made again) or failed. */
+    searchStatus: text("search_status").$type<SearchStatus>().notNull().default("pending"),
+    searchError: text("search_error"),
+    /** How many passages were sent, so that every one can be taken back. */
+    searchParts: integer("search_parts"),
+    searchAt: timestamp("search_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     uploadedBy: uuid("uploaded_by").references(() => users.id),
     createdAt: createdAt(),
@@ -894,7 +901,24 @@ export const documents = pgTable(
     check("documents_category_consistent", sql`(${t.kind} = 'custom') = (${t.categoryId} is not null)`),
     check("documents_storage_consistent", sql`(${t.storageProvider} is null) = (${t.storageId} is null)`),
     check("documents_origin_valid", sql`${t.origin} in ('uploaded', 'generated')`),
+    check("documents_search_status_valid", sql`${t.searchStatus} in ('pending', 'processing', 'indexed', 'stale', 'failed')`),
   ],
+);
+
+/** How each partner service last answered for this business. One row per kind of work. Never holds an address, an id or a key. */
+export const connectionActivity = pgTable(
+  "connection_activity",
+  {
+    id: id(),
+    businessId: businessId(),
+    provider: text("provider").notNull(),
+    operation: text("operation").notNull(),
+    succeeded: integer("succeeded").notNull().default(0),
+    lastOkAt: timestamp("last_ok_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  },
+  (t) => [unique("connection_activity_key").on(t.businessId, t.provider, t.operation)],
 );
 
 /** The record a document backs up. Unlinking keeps the row, so the history of a document stays whole. */

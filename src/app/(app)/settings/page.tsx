@@ -17,6 +17,8 @@ import { runQuery } from "@/core/operations";
 import { listExpenseCategories } from "@/modules/expenses";
 import { listProductCategories } from "@/modules/inventory";
 import { listTaxRates } from "@/modules/taxes";
+import { type ConnectorStatus, connectorStatus } from "@/integrations/gateway";
+import { pineconeStatus } from "@/integrations/pinecone";
 import { pageCtx } from "../../page-context";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -24,10 +26,10 @@ export const metadata: Metadata = { title: "Settings" };
 /** Update a line here only after a real call to the real service has succeeded (see docs/ROADMAP.md). */
 const CONNECTIONS = [
   { name: "WorkOS", use: "Google sign-in", works: true },
-  { name: "Box", use: "Stores documents" },
-  { name: "Pinecone", use: "Finds things by meaning in your documents" },
   { name: "Deepgram", use: "Turns speech into text" },
 ];
+
+const LINKED: Record<ConnectorStatus["state"], string> = { connected: "Connected", restricted: "Access restricted", available: "Not connected", not_offered: "Not offered", unreachable: "Can’t be checked" };
 
 /** What the owner of this server does to connect each kind of model. */
 const STEPS: Record<ProviderStatus["provider"], { steps: string[]; cost: string }> = {
@@ -76,12 +78,14 @@ function ModelRow({ status, isOwner }: { status: ProviderStatus; isOwner: boolea
 export default async function SettingsPage() {
   const ctx = await pageCtx();
   const { business, role } = ctx;
-  const [details, taxes, expenseCategories, productCategories, model] = await Promise.all([
+  const [details, taxes, expenseCategories, productCategories, model, box, pinecone] = await Promise.all([
     runQuery(ctx, businessDetails, {}) as unknown as Promise<BusinessDetails>,
     runQuery(ctx, listTaxRates, {}) as unknown as Promise<TaxRow[]>,
     runQuery(ctx, listExpenseCategories, { includeHidden: true }) as unknown as Promise<CategoryRow[]>,
     runQuery(ctx, listProductCategories, {}) as unknown as Promise<CategoryRow[]>,
     providerStatus(),
+    connectorStatus(["box"], "Box"),
+    pineconeStatus(),
   ]);
   const terms = currentTerms();
   const permission = permissionOf(business);
@@ -123,6 +127,13 @@ export default async function SettingsPage() {
         <Card title={<span id="connections" className="scroll-mt-24">Connections</span>} order={6}>
           <ul className="divide-y divide-line">
             <ModelRow status={model} isOwner={role === "owner"} />
+            {[{ name: "Box", use: "Keeps the original files", status: box }, { name: "Pinecone", use: "Finds things by meaning in your documents", status: pinecone }].map(({ name, use, status }) => (
+              <li key={name} className="flex items-center justify-between gap-4 py-3">
+                <span><span className="block font-medium">{name}</span><span className="block text-sm text-muted">{use}</span></span>
+                <Chip tone={status.state === "connected" ? "ok" : "warn"} icon={status.state === "connected" ? "check" : undefined}>{LINKED[status.state]}</Chip>
+              </li>
+            ))}
+            {hasRole(role, "manager") && <li className="py-3"><ButtonLink href="/settings/connections" size="sm">Box and Pinecone details</ButtonLink></li>}
             {CONNECTIONS.map((item) => (
               <li key={item.name} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                 <span><span className="block font-medium">{item.name}</span><span className="block text-sm text-muted">{item.use}</span></span>

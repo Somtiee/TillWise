@@ -8,7 +8,7 @@
  */
 import type { Business } from "@/core/context";
 import { AppError } from "@/core/errors";
-import { CLAUDE, listConnectors, matchesConnector } from "@/integrations/gateway";
+import { CLAUDE, forgetConnectors, knownConnectors, matchesConnector } from "@/integrations/gateway";
 import { claudeExtras, EFFORTS, messagesAdapter } from "./claude";
 import { forgetGemini, geminiAdapter, THINKING_LEVELS } from "./gemini";
 import { type Adapter, ModelError } from "./model";
@@ -102,26 +102,13 @@ const PROVIDERS: Record<ProviderChoice, () => Provider> = {
 const choice = (): ProviderChoice => switchedOn() ?? "gemini";
 const chosen = () => PROVIDERS[choice()]();
 
-const CONNECTORS_FOR_MS = 60_000;
 const FAILURE_FOR_MS = 5 * 60_000;
-type Connectors = Awaited<ReturnType<typeof listConnectors>>;
-let connectors: { at: number; list: Connectors | null } | null = null;
 /** The last thing that went wrong with a real call. A later answer clears it, and so does time. */
 let failure: { at: number; state: ProviderState; detail: string } | null = null;
 
-/** Free: it asks the gateway which connectors exist and calls no provider. */
-async function gatewayList(): Promise<Connectors | null> {
-  if (!connectors || Date.now() - connectors.at > CONNECTORS_FOR_MS) {
-    connectors = { at: Date.now(), list: await listConnectors().catch((error: unknown) => {
-      if (error instanceof AppError) return null;
-      throw error;
-    }) };
-  }
-  return connectors.list;
-}
-
 export function forgetProviderState() {
-  connectors = failure = null;
+  failure = null;
+  forgetConnectors();
   forgetGemini();
 }
 
@@ -135,7 +122,7 @@ const find = <Item extends { provider: string; provider_account_name?: unknown }
 export async function providerStatus(): Promise<ProviderStatus> {
   const provider = chosen();
   const { name, model } = provider;
-  const list = await gatewayList();
+  const list = await knownConnectors();
   const about = (state: ProviderState, detail: string, live = false, more: Partial<ProviderStatus> = {}): ProviderStatus => ({ provider: choice(), name, model, state, detail, live, ...more });
 
   if (!list) return about("unavailable", "The Sprites connector gateway did not answer, so there is no way to reach a model from here.");
@@ -174,7 +161,7 @@ export async function liveModel(business: Business): Promise<LiveModel | null> {
   const { live, state } = await businessStatus(business);
   if (!live) return null;
   const provider = chosen();
-  const address = find((await gatewayList())!.connections, provider)!.gateway_base_url!.replace(/\/$/, "");
+  const address = find((await knownConnectors())!.connections, provider)!.gateway_base_url!.replace(/\/$/, "");
   return { name: provider.name, adapter: provider.adapter(address), usedUp: state === "usage_limit" };
 }
 

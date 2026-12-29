@@ -3,8 +3,9 @@ import Link from "next/link";
 import { fullDate } from "@/components/charts/format";
 import { EditDocument, ReadAgain } from "@/components/documents/edit";
 import { ReviewForm } from "@/components/documents/review";
-import { FIELD_LABELS, fileLook, fileSize, isSheet } from "@/components/documents/look";
-import { StatusChip, When } from "@/components/documents/parts";
+import { FIELD_LABELS, fileLook, fileSize, isSheet, storeName } from "@/components/documents/look";
+import { SearchMark, StatusChip, When } from "@/components/documents/parts";
+import { CheckOriginal, IndexButton } from "@/components/documents/storage";
 import { Preview } from "@/components/documents/preview";
 import { AttachRecord, Detach } from "@/components/documents/record-picker";
 import { Watching } from "@/components/documents/watching";
@@ -20,6 +21,7 @@ import { type Money, money, parseAmount } from "@/core/money";
 import { runQuery } from "@/core/operations";
 import { type LinkType, READABLE_CATEGORIES } from "@/documents/categories";
 import { EXTRACTED_FIELDS, type Extraction } from "@/documents/extraction";
+import { documentSearchStatus } from "@/modules/document-index";
 import { getDocument } from "@/modules/documents";
 import { getPurchase } from "@/modules/suppliers";
 import { pageCtx } from "../../../page-context";
@@ -45,16 +47,16 @@ type Detail = Omit<VaultRow, "links"> & {
 
 const DONE: Record<string, string> = {
   started: "Upload started", uploaded: "Uploaded and stored", generated: "Made from your records", reading: "Reading started", read: "Read", waiting: "Waiting for something that can read pictures",
-  failed: "Failed", approved: "Details checked", changed: "Details changed", linked: "Attached to a record", unlinked: "Detached from a record", archived: "Archived", restored: "Restored",
+  failed: "Failed", approved: "Details checked", changed: "Details changed", linked: "Attached to a record", unlinked: "Detached from a record", archived: "Archived", restored: "Restored", moved: "Copied to another store", index_asked: "Indexing asked for", reindex_asked: "Indexing again asked for",
 };
 const SUPPLIER_SIDE = ["supplier_invoice", "supplier_quotation", "purchase_order", "delivery_note", "expense_receipt"];
 const LIKELY: Record<string, LinkType> = { sales_invoice: "sale", sales_receipt: "sale", purchase_order: "order", supplier_quotation: "quotation", expense_receipt: "expense", product_record: "product" };
-const STORES: Record<string, string> = { local: "This server's disk", box: "Box" };
 
 export default async function DocumentPage({ params }: PageProps<"/documents/[id]">) {
   const ctx = await pageCtx();
   const isManager = hasRole(ctx.role, "manager");
   const document = await readOr404<Detail>(ctx, getDocument, { documentId: (await params).id });
+  const search = (await runQuery(ctx, documentSearchStatus, {})) as { on: boolean; allowed: boolean };
   const found = document.reviewed ?? document.proposed;
   const readable = document.origin === "uploaded" && (READABLE_CATEGORIES.includes(document.category) || Boolean(found));
   const reviewable = readable && document.storage && !["uploading", "processing"].includes(document.status);
@@ -64,7 +66,7 @@ export default async function DocumentPage({ params }: PageProps<"/documents/[id
   const src = `/api/documents/${document.id}/file`;
   return (
     <Page>
-      <Watching on={["queued", "processing"].includes(document.status) && !document.error} />
+      <Watching on={(["queued", "processing"].includes(document.status) && !document.error) || (search.on && document.search.status === "processing")} />
       <Back href="/documents">Documents</Back>
       <PageHeader title={document.title} note={<>{document.categoryName}{document.reference && `, ${document.reference}`}{document.archived && ", archived"}</>}>
         {isManager && <OpenEntry variant="ghost" entry={{ kind: "confirm", command: "archive_documents", input: { documentIds: [document.id], archived: !document.archived }, title: document.archived ? "Bring it back?" : "Archive this document?", note: document.archived ? "It returns to your documents." : "It leaves the list and search. Nothing is deleted, and you can bring it back.", label: document.archived ? "Restore" : "Archive" }}>{document.archived ? "Restore" : "Archive"}</OpenEntry>}
@@ -122,12 +124,31 @@ export default async function DocumentPage({ params }: PageProps<"/documents/[id
                 { label: "File name", value: document.fileName },
                 { label: "Kind of file", value: `${fileLook(document.mimeType).name}, ${fileSize(document.sizeBytes)}` },
                 { label: document.origin === "generated" ? "Made" : "Added", value: <><When at={document.uploadedAt} /><span className="block font-normal text-muted">{document.uploadedBy}</span></> },
-                document.storage && { label: "Kept in", value: STORES[document.storage] ?? document.storage },
                 { label: "Fingerprint", value: <span className="font-normal text-muted">{document.sha256.slice(0, 16)}</span> },
                 document.notes && { label: "Notes", value: <span className="font-normal whitespace-pre-line">{document.notes}</span> },
               ]}
             />
           </Card>
+          {document.storage && (
+            <Card title="Storage and search">
+              <div className="space-y-4">
+                <Facts
+                  rows={[
+                    { label: "Original kept in", value: storeName(document.storage) },
+                    { label: "Search by meaning", value: search.on ? <SearchMark status={document.search.status} className="text-sm!" /> : "Off" },
+                    search.on && document.search.status === "indexed" && document.search.at && { label: "Indexed", value: <><When at={document.search.at} /><span className="block font-normal text-muted">{document.search.parts === 1 ? "By its name and details" : `In ${document.search.parts} parts`}</span></> },
+                  ]}
+                />
+                {search.on && document.search.error && <p className="text-sm text-pretty text-danger">{document.search.error}. Search by words still finds it.</p>}
+                {search.on && document.search.status === "stale" && <p className="text-sm text-pretty text-muted">Its details changed after it was indexed.</p>}
+                {!search.on && <p className="text-sm text-pretty text-muted">It is found by its name, its number and the words inside it.{isManager && <> <Link href="/settings/connections" className="font-semibold text-brand underline">Connections</Link></>}</p>}
+                <div className="flex flex-wrap items-start gap-2">
+                  <CheckOriginal documentId={document.id} />
+                  {search.on && !document.archived && <IndexButton documentId={document.id} status={document.search.status} />}
+                </div>
+              </div>
+            </Card>
+          )}
           <Card title="History">
             <ol className="space-y-3">
               {document.history.map((event, index) => (

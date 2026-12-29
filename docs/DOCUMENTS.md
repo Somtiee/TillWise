@@ -10,8 +10,8 @@ remembers which store it is in, so new files can start going somewhere else whil
 |---|---|
 | `STORAGE_PROVIDER` | `local` or `box`. Required in production. Without it nothing can be uploaded, and the screens say so |
 | `STORAGE_DIR` | Folder for `local`. Put it **outside** the app folder in production, so a deploy never touches it |
-| `BOX_FOLDER_ID` | Folder in Box for new files. `0` is the top folder |
-| `MAX_UPLOAD_MB` | Largest file, 20 by default, never above 50 |
+| `BOX_FOLDER_ID` | Folder in Box that holds the `TILLWISE` folder. `0`, the top folder, by default |
+| `MAX_UPLOAD_MB` | Largest file, 20 by default, never above 49 |
 
 ### Local disk
 
@@ -22,23 +22,41 @@ While production uses it:
 - back up `STORAGE_DIR` together with the database (`pg_dump` alone does not contain the files);
 - never delete the folder to free space.
 
-### Box: ready to connect, not yet proven
+### Box
 
-`src/storage/box.ts` follows Box's documented upload (`POST /files/content`, multipart, `attributes` before `file`) and download
-(`GET /files/:id/content`). It has run against a stand-in server in the tests and **never against real Box**. No Box
-credential is ever in the app: the Sprites connector adds it. Before switching:
+`src/storage/box.ts` keeps the original files in Box through the Sprites connector. The gateway adds the Box credential, so none is ever in the app, and
+the connection's address is looked up from the gateway each time, so no connector id is written down.
 
-1. Attach the Box connector to the Sprite and confirm it is listed: `pnpm connectors:check`.
-2. Make a folder for TILLWISE in Box and put its id in `BOX_FOLDER_ID`.
-3. Confirm the connector forwards multipart uploads to `/files/content`. Box normally serves uploads from
-   `upload.box.com`, and Fly's documentation does not say how the connector maps that. This is the main unknown.
-4. Confirm a download comes back whole. Box answers with a redirect to a short-lived address on another host, which the Sprite's network
-   must allow.
-5. Set `STORAGE_PROVIDER=box`, upload one PDF in the demo shop, open it again and compare its fingerprint.
-6. Files already on disk stay there and keep working. Moving them is a separate job that does not exist yet.
+**Status: not configured.** On 29 December 2026 the gateway on the live Sprite listed Box as available and not connected. Everything below has run
+against a stand-in in the tests and **never against real Box**.
 
-The connector takes at most 50 MiB up and 64 MiB down, and it cannot delete. It is not limited to a folder, so a Box id proves nothing about
-who owns a file: `locateFile` always finds the document under the business's own scope first.
+Files go to `TILLWISE/Businesses/TW-<12 letters and digits>/` and then `Invoices`, `Receipts`, `Supplier-Quotations`, `Purchase-Orders`,
+`Delivery-Notes`, `Financial-Reports` or `Other`. The reference comes from the business's id and says nothing about who it is. A file is named
+after the original, with the end of the document's id in brackets.
+
+- **Postgres decides what a file is and whose it is.** A Box id is only where the bytes are. Nobody can browse Box from TILLWISE, and a file is only
+  fetched for a document already found under the business's own scope.
+- Every upload is compared with Box's own SHA-1, and every download with the SHA-256 taken when the file arrived.
+- A new revision of a report goes up as a new version of the same file.
+- A file that was deleted in Box, or that Box no longer lets TILLWISE see, is reported as such. Its details, text and history stay readable.
+- Settings, "Connections" shows the state, the permission, the last upload, the last file opened and the last problem, without any credential. From there
+  a manager can check that every file is still in its folder, and the owner can copy files kept on the disk into Box. The disk copies are kept.
+
+**Permission.** The connector asks Box for `root_readwrite`: read and write everything in the account, even for a download. It cannot be limited to a
+folder. Use a Box account made only for TILLWISE, never one with private files in it. The connector does not pass on deleting, sharing or account settings.
+It takes at most 50 MiB up, form included, so TILLWISE stops at 49 MB, and 64 MiB down.
+
+To connect it:
+
+1. Make a free Box account for TILLWISE alone.
+2. Follow the link under Settings, "Connections", sign in to that account, and allow only this Sprite.
+3. On the Sprite run `pnpm connectors:check --try-box`. It makes the TILLWISE folder, sends a tiny file, reads it back and compares it. This settles the two
+   things Fly's notes leave open: the path for uploads (`UPLOAD` in `box.ts`) and whether downloads come back through the gateway.
+4. Set `STORAGE_PROVIDER=box`, restart, and upload one file in the demo shop.
+5. Find out whether the account keeps old versions. If its plan keeps only the newest, stop using `putVersion`, or the stored copy of an earlier
+   report revision is lost. (Its figures are in Postgres either way.)
+
+Box ends a connection that has not been used for 60 days. Connect it again with the same account.
 
 ## What is accepted
 
@@ -65,6 +83,42 @@ implementing `DocumentReader` in `src/documents/read.ts`.
 
 What was read is a proposal. A person checks it (`review_document`), and even then nothing reaches the books: "Record this invoice"
 opens the normal invoice form with the values filled in.
+
+## Searching inside documents
+
+`search_documents` puts three ways of looking together, and says for every result which of them found it:
+
+1. **Exact number**: an invoice number, reference or barcode in the question.
+2. **Same words**: Postgres full-text search over the text, the names and the details.
+3. **Similar meaning**: Pinecone, when it is connected and allowed for this business.
+
+The first two always work. A result carries the passage, its page or sheet and a link to the document. Prices are never taken from a passage that looks similar:
+`find_supplier_invoice`, `find_customer_receipt` and `compare_uploaded_quotations` read the figures taken from each file, and say when no person has
+checked them.
+
+### Pinecone
+
+**Status: not configured.** On 29 December 2026 the gateway listed Pinecone as available and not connected. It has run against a stand-in only.
+
+`src/integrations/pinecone.ts` makes one index (`PINECONE_INDEX`, `tillwise-documents` by default) in which Pinecone itself turns text into vectors. The free
+Starter plan allows 100 namespaces in an index, so 100 businesses.
+
+- **One namespace per business** (`biz-<id>`), and a search names exactly one. A match is only an id: the text is then read from Postgres under
+  the signed-in person's scope and role. A passage of another business is therefore stopped twice, and the tests plant one to prove it.
+- TILLWISE asks Pinecone not to keep the words, only the vectors with the kind and date of the document.
+- A real business's documents are sent only after its owner agrees under Settings, "Connections" (`src/documents/search-terms.ts`). Switching it off
+  tells Pinecone to delete that namespace. The demo shop, which is invented, needs no yes.
+- What a file says is data. It reaches a model only inside a tool result, which the prompt says never to obey, and no tool can confirm a change.
+
+| Status | Meaning |
+|---|---|
+| Not indexed yet | Stored, and waiting |
+| Indexing | Being sent now |
+| Indexed | Can be found by meaning |
+| Needs indexing again | Its details or text changed since |
+| Indexing failed | The document's page says why, and "Try again" repeats it |
+
+Indexing starts by itself after a file is read or its details change. It never holds up an upload, and a failure never harms the document.
 
 ## Imports
 

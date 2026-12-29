@@ -4,10 +4,10 @@ import { getCtx } from "@/auth/session";
 import { today } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { withTenant } from "@/db/tenant";
+import { openFile } from "@/documents/files";
 import { attachment } from "@/documents/inspect";
 import { MAX_ZIP_FILES, zipFiles } from "@/documents/zip";
 import { locateFile } from "@/modules/documents";
-import { storeNamed } from "@/storage";
 import { respond } from "../../respond";
 
 /** GET /api/documents/zip?ids=a,b,c */
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
       return found;
     });
     const loaded = [];
-    for (const file of files) loaded.push({ name: file.fileName, bytes: await storeNamed(file.provider).get(file.storageId) });
+    for (const file of files) loaded.push({ name: file.fileName, bytes: await openFile(ctx, file) });
     const name = `${ctx.business.isDemo ? "demo-" : ""}documents-${today(ctx.business.timezone)}.zip`;
     answer = new Response(new Uint8Array(zipFiles(loaded)), { headers: { "content-type": "application/zip", "content-disposition": attachment(name), "cache-control": "private, no-store" } });
   });

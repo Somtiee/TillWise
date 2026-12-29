@@ -10,12 +10,12 @@ import {
 } from "@/db/schema";
 import { dateInput, hasRole, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
-import { parseAmount } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { CATEGORY_KEYS, categoryName, LINK_TYPES, type LinkType, STAFF_CATEGORIES } from "@/documents/categories";
 import { EXTRACTED_FIELDS, type Extraction } from "@/documents/extraction";
 import { maxUploadBytes } from "@/documents/inspect";
-import { cash, contains, idInput, nameInput, pageInput, pageSizeInput, searchInput } from "./shared";
+import { outOfDate, refreshCopy } from "./document-index";
+import { amountRead, cash, contains, idInput, nameInput, pageInput, pageSizeInput, searchInput } from "./shared";
 
 type Document = typeof documents.$inferSelect;
 
@@ -24,7 +24,7 @@ const referenceText = z.string().trim().max(80);
 const notesText = z.string().trim().max(2000);
 
 /** Staff see what they uploaded and the kinds of paper they work with. Costs, contracts and statements are for managers. */
-const visible = (ctx: TxCtx) =>
+export const visible = (ctx: TxCtx) =>
   hasRole(ctx.role, "manager") ? undefined : or(eq(documents.uploadedBy, ctx.userId), inArray(documents.kind, STAFF_CATEGORIES));
 
 export async function loadDocument(ctx: TxCtx, id: string, lock = false): Promise<Document> {
@@ -124,6 +124,7 @@ const describe = ({ document, custom, customer, supplier, by }: Row, links: Link
   uploadedBy: by?.name ?? by?.email ?? null,
   uploadedAt: document.createdAt,
   archived: document.archivedAt !== null,
+  search: { status: document.searchStatus, error: document.searchError, at: document.searchAt, parts: document.searchParts },
   links,
 });
 
@@ -337,6 +338,8 @@ export const finishUpload = defineCommand({
     await setStatus(ctx, documentId, status);
     return { result: { documentId, status }, audit: audit(document, document.origin === "generated" ? "generated" : "uploaded", { fileName: document.fileName, storage: storageProvider }) };
   },
+  // A file that is about to be read is indexed when the reading ends.
+  afterwards: async (ctx, { documentId, queue }) => (queue ? undefined : refreshCopy(ctx, documentId)),
 });
 
 export const failUpload = defineCommand({
@@ -415,11 +418,13 @@ export const finishReading = defineCommand({
     // The file never changes, so its text is written once however often it is read.
     if (!had!.total && text.length) await ctx.tx.insert(documentChunks).values(text.map((page, position) => ({ businessId: ctx.business.id, documentId, position, page: page.page, content: page.text })));
     if (fields) await ctx.tx.insert(documentExtractions).values({ businessId: ctx.business.id, documentId, reviewed: false, method, fields, createdBy: ctx.userId });
+    if (!had!.total && text.length) await outOfDate(ctx, documentId);
     const status = fields ? "awaiting_review" : await settledStatus(ctx, documentId);
     await setStatus(ctx, documentId, status);
     const found = fields ? EXTRACTED_FIELDS.filter((name) => fields[name]).length + fields.items.length : 0;
     return { result: { documentId, status }, audit: audit(document, "read", { method, pages: pages.length, found }) };
   },
+  afterwards: (ctx, { documentId }) => refreshCopy(ctx, documentId),
 });
 
 async function setStatus(ctx: TxCtx, id: string, status: Document["status"], error: string | null = null) {
@@ -480,8 +485,10 @@ export const reviewDocument = defineCommand({
       .where(eq(documents.id, documentId));
     const status = await settledStatus(ctx, documentId);
     await setStatus(ctx, documentId, status);
+    await outOfDate(ctx, documentId);
     return { result: { documentId, status }, audit: audit(document, "approved", { fields }) };
   },
+  afterwards: (ctx, { documentId }) => refreshCopy(ctx, documentId),
 });
 
 export const updateDocument = defineCommand({
@@ -518,8 +525,10 @@ export const updateDocument = defineCommand({
     }
     const before = Object.fromEntries(Object.keys(changes).map((key) => [key, document[key as keyof Document]]));
     await ctx.tx.update(documents).set({ ...changes, updatedAt: new Date() }).where(eq(documents.id, documentId));
+    await outOfDate(ctx, documentId);
     return { result: { documentId }, audit: audit(document, "changed", { before, after: changes }) };
   },
+  afterwards: (ctx, { documentId }) => refreshCopy(ctx, documentId),
 });
 
 export const archiveDocuments = defineCommand({
@@ -572,6 +581,7 @@ async function addLink(ctx: TxCtx, documentId: string, { type, id }: z.output<ty
   if (!added) throw new AppError("conflict", "The document is already attached to that record");
   // The record knows who it was with, so the document does too, unless someone already said.
   const party = await partyOf(ctx, type, id);
+  if (party.customerId || party.supplierId) await outOfDate(ctx, documentId);
   if (party.customerId) await ctx.tx.update(documents).set({ customerId: party.customerId }).where(and(eq(documents.id, documentId), isNull(documents.customerId)));
   if (party.supplierId) await ctx.tx.update(documents).set({ supplierId: party.supplierId }).where(and(eq(documents.id, documentId), isNull(documents.supplierId)));
   return added.id;
@@ -603,6 +613,7 @@ export const linkDocument = defineCommand({
     if (RESTING.includes(document.status)) await setStatus(ctx, documentId, "linked", document.error);
     return { result: { documentId, linkId }, audit: audit(document, "linked", record) };
   },
+  afterwards: (ctx, { documentId }) => refreshCopy(ctx, documentId),
 });
 
 export const unlinkDocument = defineCommand({
@@ -731,15 +742,7 @@ export const compareDocuments = defineQuery({
       sides.push({ row, checked: reading?.reviewed ?? false, fields: (reading?.fields ?? null) as Extraction | null });
     }
     const [a, b] = sides as [(typeof sides)[number], (typeof sides)[number]];
-    const { currency } = ctx.business;
-    /** Minor units, or null when what was read is not an amount in this currency. */
-    const minor = (value: string | null | undefined) => {
-      try {
-        return value ? parseAmount(value, currency) : null;
-      } catch {
-        return null;
-      }
-    };
+    const minor = (value: string | null | undefined) => amountRead(ctx, value);
     const show = (value: string | null | undefined, isMoney: boolean) => {
       const amount = isMoney ? minor(value) : null;
       return amount === null ? (value ?? null) : cash(ctx, amount).display;

@@ -18,6 +18,9 @@ export function fileSize(bytes: number): string {
   return `${size < 10 ? Math.round(size * 10) / 10 : Math.round(size)} ${unit}`;
 }
 
+/** Where a file is kept, as a person would say it. */
+export const storeName = (store: string) => ({ local: "This server’s disk", box: "Box" })[store] ?? store;
+
 export const FIELD_LABELS: Record<FieldName, string> = {
   supplier: "Supplier", customer: "Customer", invoiceNumber: "Invoice or receipt number", invoiceDate: "Date on it", dueDate: "Pay it by", subtotal: "Subtotal", tax: "Tax", total: "Total", paymentTerms: "Payment terms",
 };

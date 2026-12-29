@@ -153,8 +153,8 @@ How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
    nothing. The app refuses to start its pool on a login that would bypass this.
 3. Foreign keys between tenant tables include `business_id`, so a row can't reference another business.
 4. The runtime role has no DELETE (except `memories`) and can update only status columns on posted money.
-5. Box file names start with the business id and Pinecone namespaces will be per business. Search hits are re-read from Postgres under the tenant's scope
-   before anyone sees them.
+5. Every business has its own folder in Box and its own namespace in Pinecone, but neither is trusted to keep them apart. A file is fetched only for a
+   document found under the tenant's scope, and search hits are re-read from Postgres under that scope before anyone sees them.
 6. Partner credentials stay in the Sprites gateway. The app needs only database and WorkOS secrets, held in environment
    variables. `.env` is git-ignored.
 7. State-changing routes need a JSON content type (and a custom header for commands), which blocks cross-site form posts.
@@ -166,7 +166,7 @@ How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
 | Gemini | Copilot, on a free or paid key | `gemini` connector (API key): `POST /v1beta/models/{model}:streamGenerateContent`. The connector refuses the newer Interactions API |
 | Claude | Copilot | Either Claude connector: "Claude (linked billing)" or "Anthropic" (API key) |
 | Deepgram | Recorded voice notes to text; optional spoken answers | `deepgram` connector: `POST /v1/listen` and `/v1/speak`, 8 MB limit. Live streaming is not supported, so voice is record-then-send |
-| Box | Original files. Adapter written, not yet run against real Box: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
-| Pinecone | Vector per document chunk, one namespace per business | `Pinecone` connector (API key). Covers vectors, documents and hosted embeddings, so no second embedding provider. Paths look like `/indexes/{name}/query`. Document endpoints need `X-Pinecone-Api-Version: 2026-10` |
+| Box | Original files. Not connected yet: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
+| Pinecone | Vector per passage, one namespace per business. Not connected yet: [DOCUMENTS.md](DOCUMENTS.md) | `Pinecone` connector (API key). Covers vectors, documents and hosted embeddings, so no second embedding provider. Needs `X-Pinecone-Api-Version: 2026-10`. Indexes can be made through it, not deleted |
 | WorkOS | Google sign-in, organisations | AuthKit SDK in the web app. Organisation maps to `businesses.workos_organization_id`. TILLWISE keeps its own roles |
 | Sprites automations | Morning briefing, low-stock and overdue checks | Cron on the Sprite runs a script |

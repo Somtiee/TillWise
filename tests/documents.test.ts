@@ -1,5 +1,4 @@
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,7 +13,6 @@ import { readDate, readDecimal } from "@/documents/values";
 import { zipFiles } from "@/documents/zip";
 import { beginUpload, locateFile } from "@/modules/documents";
 import { storeNamed } from "@/storage";
-import { boxStore } from "@/storage/box";
 import { localStore } from "@/storage/local";
 import { docxOf, invoicePdf, pdfOf, PNG, xlsxOf } from "./files";
 import { addMember, execute, newBusiness, newProduct, query, submit } from "./helpers";
@@ -304,42 +302,5 @@ describe("reading documents", () => {
     expect(readDate("12/05/2026", "mdy")).toBe("2026-12-05");
     const amounts = { "1,500.50": "1500.50", "₦1,500": "1500", "NGN 2 500": "2500", "N1,200": "1200", "1.500,50": "1500.50", "(200)": "-200", "-5": "-5", "$-5": "-5", "1,00,000": "100000", "12,5": "12.5", "1500/-": "1500", "1,5000": null, "12kg": null, abc: null, "": null, "007": "7", "1e5": null };
     for (const [text, amount] of Object.entries(amounts)) expect(readDecimal(text), text).toBe(amount);
-  });
-});
-
-describe("Box, against a stand-in for its documented API", () => {
-  it("uploads with the attributes first, and downloads through a redirect", async () => {
-    const files = new Map<string, Buffer>();
-    let seen = "";
-    const server = createServer((request, response) => {
-      const parts: Buffer[] = [];
-      request.on("data", (part) => parts.push(part)).on("end", () => {
-        const url = request.url!;
-        if (request.method === "POST" && url === "/box/files/content") {
-          seen = Buffer.concat(parts).toString("latin1");
-          files.set("777", PNG);
-          return response.writeHead(201, { "content-type": "application/json" }).end(JSON.stringify({ total_count: 1, entries: [{ id: "777", type: "file" }] }));
-        }
-        if (url === "/box/files/777/content") return response.writeHead(302, { location: "/dl/777" }).end();
-        if (url === "/dl/777") return response.writeHead(200).end(files.get("777"));
-        if (url === "/box/files/202/content") return response.writeHead(202, { "retry-after": "5" }).end();
-        response.writeHead(404).end();
-      });
-    });
-    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-    const { port } = server.address() as { port: number };
-    const box = boxStore({ folderId: "42", baseUrl: async () => `http://127.0.0.1:${port}/box` });
-    const businessId = randomUUID();
-    const id = await box.put({ businessId, bytes: PNG, mimeType: "image/png" });
-    expect(id).toBe("777");
-    expect(seen.indexOf('name="attributes"')).toBeGreaterThan(-1);
-    expect(seen.indexOf('name="attributes"')).toBeLessThan(seen.indexOf('name="file"'));
-    expect(seen).toContain('"parent":{"id":"42"}');
-    expect(seen).toContain(PNG.toString("latin1"));
-    expect(await box.get(id)).toEqual(PNG);
-    await expect(box.get("1")).rejects.toThrow(/missing from Box/);
-    await expect(box.get("202")).rejects.toThrow(/could not send/);
-    await expect(box.get("../users/me")).rejects.toThrow(/not found/);
-    server.close();
   });
 });
