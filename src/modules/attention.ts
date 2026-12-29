@@ -31,7 +31,7 @@ const when = (from: string, to: string) => {
 export const needsAttention = defineQuery({
   name: "needs_attention",
   description:
-    "What needs someone soon: customer debts past their terms, open enquiries and complaints, supplier bills due, purchase orders waiting for approval, late or expected deliveries, and quotations about to run out. Reminders people wrote are in list_reminders.",
+    "What needs someone soon: customer debts past their terms, open enquiries and complaints, supplier bills due, purchase orders waiting for approval, late or expected deliveries, and quotations about to run out. Not a full list: a supplier bill with no due date is left out for its first 30 days. For what is owed or overdue, use supplier_payables and customer_debts. Reminders people wrote are in list_reminders.",
   input: z.object({}),
   minRole: "staff",
   async run(ctx) {

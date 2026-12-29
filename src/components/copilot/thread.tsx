@@ -17,16 +17,27 @@ import { type Reply, useCopilot } from "./provider";
 import { StatusBar } from "./status";
 import { stepLabel, topicsFor } from "./words";
 
+const BULLET = /^\s*[-*•]\s+/;
 /** The copilot writes plain sentences, short lists and the odd bold word. Everything is rendered as text, never as HTML. */
 function Prose({ text }: { text: string }) {
   const inline = (line: string): ReactNode =>
-    line.split(/\*\*(.+?)\*\*/g).map((part, index) => (index % 2 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>));
-  return text.trim().split(/\n{2,}/).map((block, index) => {
-    const lines = block.split("\n");
-    if (lines.every((line) => /^\s*[-*•]\s/.test(line))) {
-      return <ul key={index} className="list-disc space-y-1 pl-5 marker:text-muted">{lines.map((line, at) => <li key={at}>{inline(line.replace(/^\s*[-*•]\s/, ""))}</li>)}</ul>;
-    }
-    return <p key={index} className="whitespace-pre-line">{inline(block)}</p>;
+    line.replace(/`/g, "").split(/\*\*(.+?)\*\*/g).map((part, index) => (index % 2 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>));
+  // Runs of list lines and runs of other lines, whether or not there is an empty line between them.
+  const runs: { list: boolean; lines: string[] }[] = [];
+  for (const line of text.trim().split("\n")) {
+    const list = BULLET.test(line);
+    const last = runs.at(-1);
+    if (!line.trim()) runs.push({ list: false, lines: [] });
+    else if (last?.list === list) last.lines.push(line);
+    else runs.push({ list, lines: [line] });
+  }
+  return runs.filter((run) => run.lines.length).map(({ list, lines }, index) => {
+    if (!list) return <p key={index} className="whitespace-pre-line">{inline(lines.map((line) => line.replace(/^#{1,4}\s+(.*)$/, "**$1**")).join("\n"))}</p>;
+    return (
+      <ul key={index} className="list-disc space-y-1 pl-5 marker:text-muted">
+        {lines.map((line, at) => <li key={at} className={/^\s{2,}/.test(line) ? "ml-5" : undefined}>{inline(line.replace(BULLET, ""))}</li>)}
+      </ul>
+    );
   });
 }
 
