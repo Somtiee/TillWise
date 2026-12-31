@@ -68,13 +68,19 @@ async function refused(action: string, response: Response): Promise<AppError> {
 
 async function call(path: string, body?: unknown): Promise<Response> {
   const base = await connectorUrl(PINECONE);
-  try {
-    return await fetch(`${base}${path}`, {
+  const ask = () =>
+    fetch(`${base}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "x-pinecone-api-version": VERSION, ...(body !== undefined && { "content-type": "application/json" }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+  try {
+    const response = await ask();
+    if (![502, 503, 504].includes(response.status)) return response;
+    // The gateway or Pinecone stumbled. Everything asked for here can safely be asked for twice.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return await ask();
   } catch {
     throw new AppError("unavailable", "Pinecone did not answer. Try again in a moment");
   }

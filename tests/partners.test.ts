@@ -120,6 +120,24 @@ describe("Box", () => {
     expect(partners.state.folders).toHaveLength(before);
   });
 
+  it("makes each folder once when several files arrive together", async () => {
+    await Promise.all(["one", "two", "three"].map((name) => put(owner, `${name}.txt`, Buffer.from(name), { kind: "supplier_invoice" })));
+    const made = partners.state.requests.filter(({ method, path }) => method === "POST" && path === "/2.0/folders").map(({ body }) => JSON.parse(body.toString()).name);
+    expect(made).toEqual(["TILLWISE", "Businesses", businessReference(owner.business.id), "Invoices"]);
+    expect(partners.state.files).toHaveLength(3);
+  });
+
+  it("waits for a folder that Box says is taken but does not show yet", async () => {
+    const unnamed = { when: /POST \/2\.0\/folders/, status: 409, body: { code: "item_name_in_use" } };
+    partners.state.fail = [{ ...unnamed }, { ...unnamed }];
+    await put(owner, "early.txt", Buffer.from("early"));
+    expect(partners.state.files).toHaveLength(1);
+    // It does not wait for ever.
+    forgetFolders();
+    partners.state.fail = Array.from({ length: 10 }, () => ({ ...unnamed }));
+    await expect(uploadDocument(await newBusiness(), { fileName: "never.txt", claimedType: "", bytes: Buffer.from("never"), key: randomUUID() })).rejects.toThrow(/does not understand/);
+  });
+
   it("keeps two businesses apart even if one knows the other's ids", async () => {
     const other = await newBusiness("Other shop");
     const id = await put(owner, "secret.txt", Buffer.from("our prices"));
@@ -279,6 +297,13 @@ describe("search inside documents", () => {
     expect(await status(owner, photo)).toBe("indexed");
     expect((await query(owner, "search_documents", { question: "something faulty" })).results.map((result: any) => result.documentId)).toContain(photo);
     expect(await query(owner, "retrieve_document", { documentId: id, question: "when does it end" })).toMatchObject({ title: "lease", pages: 1 });
+  });
+
+  it("tries once more when the gateway stumbles", async () => {
+    partners.state.fail = [{ when: /upsert/, status: 502 }];
+    owner = await allowSearch(owner);
+    const id = await put(owner, "terms.txt", Buffer.from("Haulage is paid by the buyer"), { kind: "contract" });
+    expect((await row(owner, id)).searchStatus).toBe("indexed");
   });
 
   it("leaves out passages that are only the least far away", async () => {

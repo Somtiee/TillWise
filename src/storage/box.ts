@@ -70,6 +70,10 @@ const FILE_FIELDS = "id,name,size,sha1,modified_at,file_version,path_collection,
 /** Folder ids seen since the server started, by path. A guess to save time: when Box says one is gone, it is looked up again. */
 const folderIds = new Map<string, string>();
 export const forgetFolders = () => folderIds.clear();
+/** Folders being found or made at this moment, so that files arriving together wait for one folder and do not race to make it. */
+const underway = new Map<string, Promise<string>>();
+/** Box can say that a name is taken before it shows the folder that took it, so it is asked again after each of these waits. */
+const ASK_AGAIN_MS = [250, 750, 1_500];
 
 const strange = () => new AppError("unavailable", "Box gave an answer TILLWISE does not understand");
 
@@ -118,20 +122,34 @@ export function boxStore({ folderId = "0", baseUrl = () => connectorUrl(["box"])
     }
   }
 
-  /** Finds or makes one folder. Making it first is one request in the usual case, and Box names the folder that is in the way. */
+  /** Making it first is one request in the usual case, and Box names the folder that is in the way. */
+  async function findOrMake(name: string, parentId: string): Promise<string> {
+    for (let attempt = 0; ; attempt++) {
+      const response = await call(`${API}/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, parent: { id: parentId } }) });
+      let id: string | undefined;
+      if (response.ok) id = created.safeParse(await response.json().catch(() => null)).data?.id;
+      else if (response.status === 409) {
+        const conflicts = problem.safeParse(await response.json().catch(() => null)).data?.context_info?.conflicts;
+        id = created.safeParse(Array.isArray(conflicts) ? conflicts[0] : conflicts).data?.id;
+        if (!id) for await (const item of itemsIn(parentId, "id,type,name")) if (item.type === "folder" && item.name.toLowerCase() === name.toLowerCase()) id = item.id;
+      } else throw await refused("make a folder", response);
+      if (id) return id;
+      const pause = ASK_AGAIN_MS[attempt];
+      if (pause === undefined) throw strange();
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  }
+
   async function folder(name: string, parent: { id: string; path: string }): Promise<{ id: string; path: string }> {
     const path = `${parent.path}/${name}`;
     const seen = folderIds.get(path);
     if (seen) return { id: seen, path };
-    const response = await call(`${API}/folders`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, parent: { id: parent.id } }) });
-    let id: string | undefined;
-    if (response.ok) id = created.safeParse(await response.json().catch(() => null)).data?.id;
-    else if (response.status === 409) {
-      const conflicts = problem.safeParse(await response.json().catch(() => null)).data?.context_info?.conflicts;
-      id = created.safeParse(Array.isArray(conflicts) ? conflicts[0] : conflicts).data?.id;
-      if (!id) for await (const item of itemsIn(parent.id, "id,type,name")) if (item.type === "folder" && item.name.toLowerCase() === name.toLowerCase()) id = item.id;
-    } else throw await refused("make a folder", response);
-    if (!id) throw strange();
+    let making = underway.get(path);
+    if (!making) {
+      making = findOrMake(name, parent.id).finally(() => underway.delete(path));
+      underway.set(path, making);
+    }
+    const id = await making;
     folderIds.set(path, id);
     return { id, path };
   }
