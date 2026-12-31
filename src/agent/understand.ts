@@ -94,42 +94,47 @@ export function dayAhead(ctx: Ctx, text: string): string | null {
 }
 
 
-/**
- * Spoken numbers like "twelve thousand five hundred" to digits. Up to one million. Small values stay small.
- * Unknown words break the run, so "twelve thousand customers in the market" still only returns 12000 for the figure.
- */
+/** Spoken numbers. A run that could mean two things ("two three thousand") is not a number at all, so that nobody's money is guessed. */
 const WORDS: Record<string, { value: number; unit?: boolean }> = {
   zero: { value: 0 }, one: { value: 1 }, two: { value: 2 }, three: { value: 3 }, four: { value: 4 }, five: { value: 5 }, six: { value: 6 }, seven: { value: 7 }, eight: { value: 8 }, nine: { value: 9 }, ten: { value: 10 },
   eleven: { value: 11 }, twelve: { value: 12 }, thirteen: { value: 13 }, fourteen: { value: 14 }, fifteen: { value: 15 }, sixteen: { value: 16 }, seventeen: { value: 17 }, eighteen: { value: 18 }, nineteen: { value: 19 },
   twenty: { value: 20 }, thirty: { value: 30 }, forty: { value: 40 }, fifty: { value: 50 }, sixty: { value: 60 }, seventy: { value: 70 }, eighty: { value: 80 }, ninety: { value: 90 },
   hundred: { value: 100, unit: true }, thousand: { value: 1000, unit: true }, million: { value: 1_000_000, unit: true },
 };
-const CURRENCY = /^(?:naira|kobo|cedis?|shillings?|dollars?|bucks?|pounds?|euros?|rupees?)$/;
+const NUMBER_WORD = Object.keys(WORDS).join("|");
+const RUN = new RegExp(String.raw`\b(?:${NUMBER_WORD})\b(?:[\s-]+(?:and\s+)?(?:${NUMBER_WORD})\b)*`, "gi");
 
+/** The first number said in words, as digits. */
 export function numberInWords(text: string): string | null {
-  const words = text.toLowerCase().split(/[^a-z-]+/).filter(Boolean);
-  let current = 0, total = 0, matched = 0, lastUnit = Infinity;
-  for (const word of words) {
-    if (word === "and" && matched > 0) continue;
-    const entry = WORDS[word];
-    if (!entry) { if (matched && (CURRENCY.test(word) || word === "only")) break; if (matched) break; continue; }
-    if (entry.unit) {
-      if (entry.value >= 1000) {
-        total += (current || 1) * entry.value;
-        current = 0;
-      } else {
-        current = (current || 1) * entry.value;
-      }
-      lastUnit = entry.value;
+  const run = text.match(RUN)?.[0];
+  if (!run) return null;
+  let total = 0, current = 0, ceiling = Infinity;
+  for (const word of run.toLowerCase().split(/[\s-]+/)) {
+    if (word === "and") continue;
+    const { value, unit } = WORDS[word]!;
+    if (!unit) {
+      const fits = current === 0 || (current % 100 === 0 && value < 100) || (current % 100 >= 20 && current % 10 === 0 && value < 10);
+      if (!fits) return null;
+      current += value;
+    } else if (value === 100) {
+      if (current >= 100) return null;
+      current = (current || 1) * 100;
     } else {
-      if (entry.value >= lastUnit) { if (matched) break; }
-      current += entry.value;
+      if (value >= ceiling) return null;
+      ceiling = value;
+      total += (current || 1) * value;
+      current = 0;
     }
-    matched++;
   }
-  const value = total + current;
-  return matched && value > 0 ? String(value) : null;
+  return total + current > 0 ? String(total + current) : null;
 }
+
+/** "sold three cartons at eighteen thousand" as it would have been typed. */
+export const withDigits = (text: string) =>
+  text
+    .replace(RUN, (run) => numberInWords(run) ?? run)
+    .replace(/\b(\d+) and a half\b/gi, "$1.5")
+    .replace(/\b(\d) hundred\b/gi, "$100");
 
 const FIGURE = String.raw`(?:₦|ngn\s?|gh₵|ghs\s?|\$|£|€|₹)?\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,3})?\s?(k|m|thousand|million)?\b`;
 

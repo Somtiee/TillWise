@@ -12,7 +12,7 @@ import { evidenceFor, signed } from "./evidence";
 import type { TurnEvent } from "./events";
 import { type EvidenceCard, shortDate, showPeriod } from "./shown";
 import { callTool } from "./tools";
-import { amountIn, dayAhead, daysAfter, type Line, linesIn, methodIn, nameScore, nameWords, type Span, spanBefore, spanIn, thisMonth, todayFor } from "./understand";
+import { amountIn, dayAhead, daysAfter, type Line, linesIn, methodIn, nameScore, nameWords, type Span, spanBefore, spanIn, thisMonth, todayFor, withDigits } from "./understand";
 
 /** Tool results come back untyped. Each plan reads the fields of the one query it called. */
 type Any = any;
@@ -496,15 +496,29 @@ async function* productsIn(s: Session, lines: Line[]): Step<{ product: Named; qu
   return found;
 }
 
+const PRICE = String.raw`(?:₦|ngn|\$|£|€|gh₵|₹)?\s?[\d,.]+\s?k?`;
+/** Where a sentence stops being about the goods and starts being about the money that changed hands, or did not. */
+const SETTLED = /[,;.]?\s*(?:\b(?:and|but|who|then)\s+)*(?:\b(?:they|he|she|the customer|customer|the buyer|buyer)\s+)?(?:\b(?:has|have|had|already|only|just|still)\s+)*\b(?:(?:not|never)\s+paid|(?:has|have|did|is|was)n['’]?t\s+pa(?:id|y)|unpaid|paid|paying|pays?|gave|deposit(?:ed)?|will|is going to|promised|part[- ]?payment|down ?payment|(?:the )?balance|owes?)\b.*$/i;
+const NOT_PAID = /\b(?:on credit|on account|unpaid|(?:not|never)(?:\s+\w+)?\s+paid|(?:has|have|did|is|was)n['’]?t\s+(?:yet\s+)?pa(?:id|y)|pay(?:s|ing)?\s+later|(?:will|going to|to|promised to|should|must)\s+(?:\w+\s+)?pay|owes?)\b/i;
+const PART_PAID = /\b(?:half|part|some|partly|a bit|deposit|balance|rest|remaining|remainder)\b/i;
+const RECEIVED = String.raw`\b(?:paid|gave|deposit(?:ed)?|payment|received)(?:\s+(?:me|us|only|just|a|deposit|of|part))*\s+`;
+
+/**
+ * A payment is drafted only when the words say that money was received: how it was paid, and how much if it was not all of it.
+ * A price is not a payment, and someone who will pay has not paid.
+ */
 async function* salePlan(s: Session): Step<Reply> {
-  const credit = /\b(on credit|on account|not paid|unpaid|pay(?:s|ing)? later)\b/i.test(s.text);
-  const buyer = /\bto\s+(.+?)(?=\s+(?:for|by|on|at|paid|in|today|yesterday|with)\b|[,.]|$)/i.exec(s.text)?.[1];
-  const price = amountIn(s.text, String.raw`\b(?:at|for)\s+`);
-  const goods = s.text
+  const settled = SETTLED.exec(s.text);
+  const [sold, money] = settled?.index ? [s.text.slice(0, settled.index), settled[0]] : [s.text, ""];
+  const received = amountIn(money, RECEIVED);
+  const credit = !received && NOT_PAID.test(s.text);
+  const buyer = /\bto\s+(.+?)(?=\s+(?:for|by|on|at|paid|in|today|yesterday|with)\b|[,.]|$)/i.exec(sold)?.[1];
+  const price = amountIn(sold, String.raw`\b(?:at|for)\s+`);
+  const goods = sold
     .replace(/^(?:please\s+)?(?:i|we)?\s*(?:just\s+)?(?:record|sell|sold|add|enter|log)\s+(?:a\s+|the\s+)?(?:sale\s+(?:of|for)?\s*)?/i, "")
     .replace(/\bto\s+(.+?)(?=\s+(?:for|by|on|at|paid|in|today|yesterday|with)\b|[,.]|$)/i, " ")
-    .replace(DAY, " ").replace(/\b(?:sold|for cash|in cash|cash|by transfer|transfer|by card|card|pos|on credit|on account|not paid|unpaid|paid|each)\b/gi, " ")
-    .replace(/\b(?:at|for)\s+(?:₦|ngn|\$|£|€|gh₵|₹)?\s?[\d,.]+\s?k?(?:\s+(?:each|per \w+|a \w+))?/gi, " ").replace(/\bby\s*$/i, " ").trim();
+    .replace(DAY, " ").replace(/\b(?:sold|for cash|in cash|cash|by transfer|transfer|by card|card|pos|on credit|on account|each)\b/gi, " ")
+    .replace(new RegExp(String.raw`\b(?:at|for)\s+${PRICE}(?:\s+(?:naira|each|per \w+|a \w+))*`, "gi"), " ").replace(/\bby\s*$/i, " ").trim();
   const lines = linesIn(goods);
   if (!lines) return ask("How many, and of what? Give the quantity and the product.", ["Record 2 bags of rice sold for cash"]);
   const products = yield* productsIn(s, lines);
@@ -516,13 +530,16 @@ async function* salePlan(s: Session): Step<Reply> {
     customer = who;
   }
   const method = methodIn(s.text);
-  if (!method && !credit) return ask("How was it paid?", [...METHODS.map(([, words]) => `${s.text} ${words}`), ...(customer ? [`${s.text} on credit`] : [])]);
-  if (credit && !customer) return ask("A sale on credit needs a customer. Who bought it?", ["Who owes me money?"]);
-  if (price && !/\bat\b/i.test(s.text)) return ask("Is that the price of one, or of everything? Give the price of one, or leave it out to use the price on file.", [s.text.replace(/\bfor\s+(?=(?:₦|\d))/i, "at "), s.text.replace(/\bfor\s+(?:₦)?\s?[\d,.]+\s?k?/i, "").replace(/\s+/g, " ").trim()]);
+  if (!credit && !received && PART_PAID.test(money)) return ask("How much did they pay? Give the amount they paid now, and the rest stays owing.", [`${sold}, paid 5000 ${method === "cash" ? "cash" : `by ${method ?? "transfer"}`}`, ...(customer ? [`${sold} on credit`] : [])]);
+  if (!method && !credit) return ask("How was it paid?", [...METHODS.map(([, words]) => `${s.text} ${words}`), ...(customer && !received ? [`${s.text} on credit`] : [])]);
+  if ((credit || received) && !customer) return ask(credit ? "A sale on credit needs a customer. Who bought it?" : "If only part is paid, the rest needs a customer to owe it. Who bought it?", ["Who owes me money?"]);
+  if (price && !/\bat\b/i.test(sold)) return ask("Is that the price of one, or of everything? Give the price of one, or leave it out to use the price on file.", [s.text.replace(/\bfor\s+(?=(?:₦|\d))/i, "at "), s.text.replace(new RegExp(String.raw`\bfor\s+${PRICE}`, "i"), "").replace(/\s+/g, " ").trim()]);
+  // "Sold yesterday, will pay tomorrow": the day of the sale is the one said about the goods.
+  const about = new RegExp(DAY.source, "i").test(sold) || credit ? { ...s, text: sold, lower: sold.toLowerCase() } : s;
   return yield* propose(s, "record_sale", {
     items: products.map(({ product, quantity }) => ({ productId: product.id, quantity, ...(price && products.length === 1 && { unitPrice: price }) })),
-    ...(customer && { customerId: customer.id }), ...(method && !credit && { payment: { method } }), ...pastDay(s),
-  }, "I've drafted this sale at the prices on file.".replace("the prices on file", price ? "the price you gave" : "the prices on file"));
+    ...(customer && { customerId: customer.id }), ...(method && !credit && { payment: { method, ...(received && { amount: received }) } }), ...pastDay(about),
+  }, `I've drafted this sale at ${price ? "the price you gave" : "the prices on file"}${credit ? ", with nothing paid yet" : ""}.`);
 }
 
 const SPENDING: [RegExp, string][] = [
@@ -545,7 +562,8 @@ async function* expensePlan(s: Session): Step<Reply> {
 }
 
 async function* paymentPlan(s: Session): Step<Reply> {
-  const amount = amountIn(s.text);
+  if (NOT_PAID.test(s.text)) return ask("That sounds like money that has not been paid yet, so I drafted nothing. Tell me when it is in, and how it was paid.", ["Who owes me money?"]);
+  const amount = amountIn(s.text, RECEIVED) ?? amountIn(s.text);
   const words = s.text.replace(/\bfor\b.*$/i, "");
   if (!amount) return ask("How much was paid?", ["Bright Canteen paid 5000 by transfer"]);
   const method = methodIn(s.text);
@@ -658,11 +676,14 @@ async function* elsewherePlan(): Step<Reply> {
   return ask("I can't draft that change in test mode, and nothing was changed. Open the record and use its own buttons. Posted entries are never deleted: they are voided, which keeps the original and undoes its effect.", ["What needs my attention?", "Record 2 bags of rice sold for cash"]);
 }
 
+const CHANGE = /^(please )?(i |we )?(just )?(sold|sell|record|add|enter|log|spent|paid|received|counted|order|re-?order|restock|create|make|raise|draft)\b|\bpaid\b|\b(damaged|spoil\w*|expired|lost|stolen|broken|torn)\b/i;
+
 /** Tried from the top, so the more particular ones come first. */
 const PLANS: [RegExp, Plan][] = [
   [/^(hi|hello|hey|good (morning|afternoon|evening)|help|what can you do)\b[\s!.?]*$/, helpPlan],
   [/^(yes\b.*\b)?(approve|confirm|go ahead|reject)\b/, decidePlan],
-  // Changes
+  // Changes. A sale comes first, because its words often say how it was paid as well.
+  [/^(please )?(i |we )?(just )?(sold|sell|(record|add|enter|log) (a |the )?sale)\b.*\d/, salePlan],
   [/^(show|list|what|which|any)\b.*\breminders?\b/, remindersPlan],
   [/\bremind\b|\bfollow[- ]?up\b/, followUpPlan],
   [/^(please )?(make|create|prepare|issue|generate|draft|write|send)\b(?!.*\b(supplier|report)\b).*\binvoice\b/, invoicePlan],
@@ -718,7 +739,9 @@ async function* anythingNamed(s: Session): Step<Reply> {
 }
 
 export async function* answerFromRecords(ctx: Ctx, text: string): Step<Reply> {
-  const clean = text.trim().replace(/[\s.!?]+$/, "");
+  const typed = text.trim().replace(/[\s.!?]+$/, "");
+  // Spoken entries come with their numbers in words. Questions keep theirs, where "the best one" is not a number.
+  const clean = CHANGE.test(typed) ? withDigits(typed) : typed;
   const s: Session = { ctx, text: clean, lower: clean.toLowerCase(), used: new Set() };
   try {
     const plan = PLANS.find(([pattern]) => pattern.test(s.lower))?.[1];

@@ -26,6 +26,9 @@ import { listCustomers } from "@/modules/customers";
 import { listProducts } from "@/modules/inventory";
 import { listExpenses } from "@/modules/expenses";
 import { listSales } from "@/modules/sales";
+import { openInvitations } from "@/auth/invitations";
+import { requireIdentity } from "@/auth/session";
+import { Invitations } from "@/components/onboarding/invitations";
 import { pageCtx } from "../page-context";
 import { changePercent, daysBefore, monthOf, sameDaysBefore } from "../period";
 
@@ -62,7 +65,7 @@ export default async function OverviewPage() {
   const voiceOn = voicePermission(ctx.business) === "yes";
   const deepgram = voiceOn ? await deepgramStatus() : null;
   const briefingPlayable = voiceOn && deepgram?.state === "connected";
-  const [briefing, summary, before, days, pending, lowStock, recent, owing, products, expenses] = await Promise.all([
+  const [briefing, summary, before, days, pending, lowStock, recent, owing, products, expenses, invitations] = await Promise.all([
     briefingPromise,
     isManager ? totals(month) : null,
     isManager ? totals(sameDaysBefore(month)) : null,
@@ -73,6 +76,8 @@ export default async function OverviewPage() {
     runQuery(ctx, listCustomers, { owingOnly: true, limit: 4 }) as Promise<{ id: string; name: string; balance: Money }[]>,
     runQuery(ctx, listProducts, { limit: 1 }) as Promise<unknown[]>,
     isManager ? (runQuery(ctx, listExpenses, { from: daysBefore(now, 365), to: now, limit: 1 }) as Promise<unknown[]>) : null,
+    // Someone who already has a business of their own can still be asked to join another.
+    requireIdentity().then(openInvitations),
   ]);
   const checklist = {
     hasProduct: products.length > 0,
@@ -93,6 +98,8 @@ export default async function OverviewPage() {
           <OpenEntry entry={{ kind: "expense" }}>Add expense</OpenEntry>
         </span>
       </PageHeader>
+
+      <Invitations invitations={invitations} />
 
       <section className="mb-5 rounded-card border border-line bg-surface p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-3">

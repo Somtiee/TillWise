@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: "Settings" };
 /** Update a line here only after a real call to the real service has succeeded (see docs/ROADMAP.md). */
 const CONNECTIONS = [
   { name: "WorkOS", use: "Google sign-in", works: true },
-  { name: "Deepgram", use: "Turns speech into text" },
+  { name: "Deepgram", use: "Turns speech into text and reads the briefing aloud", works: true },
 ];
 
 const LINKED: Record<ConnectorStatus["state"], string> = { connected: "Connected", restricted: "Access restricted", available: "Not connected", not_offered: "Not offered", unreachable: "Can’t be checked" };

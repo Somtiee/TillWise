@@ -1,12 +1,9 @@
 /** A short briefing from yesterday's records. Figures only for those who may see them. */
-import { and, count, eq } from "drizzle-orm";
-
 import { z } from "zod";
-import { approvals } from "@/db/schema";
 import { today } from "@/core/context";
 import { defineQuery, runQuery } from "@/core/operations";
 import { can } from "@/core/permissions";
-import { businessSummary } from "./insights";
+import { businessSummary, listApprovals } from "./insights";
 import { customerDebts } from "./customers";
 import { listProducts } from "./inventory";
 import { supplierPayables } from "./suppliers";
@@ -28,7 +25,7 @@ export const dailyBriefing = defineQuery({
       runQuery(ctx, listProducts, { lowStockOnly: true, limit: 50 }) as Promise<unknown[]>,
       can(ctx, "see_finances") ? runQuery(ctx, customerDebts, {}) as Promise<{ rows: { daysLate: number }[]; overdue: Amount }> : Promise.resolve({ rows: [], overdue: { display: "", minor: 0 } }),
       can(ctx, "manage_suppliers") ? runQuery(ctx, supplierPayables, {}) as Promise<{ rows: { daysLate: number }[] }> : Promise.resolve(null),
-      ctx.tx.select({ n: count() }).from(approvals).where(and(eq(approvals.status, "pending"))).then((rows) => rows[0]!.n),
+      (runQuery(ctx, listApprovals, { limit: 100 }) as Promise<unknown[]>).then((rows) => rows.length),
     ]);
     const greet = greeting(ctx.business.timezone);
     const day = format(now);

@@ -49,7 +49,7 @@ const requestInput = z.object({
 
 const STAFF_KINDS = REPORT_KINDS.filter((kind) => reportSpec(kind).staff);
 function requireKind(ctx: Ctx, kind: string) {
-  if (!can(ctx, "see_finances") && !(STAFF_KINDS as string[]).includes(kind)) throw new AppError("forbidden", "You need permission to see finances for this report. The owner can give it to a manager or staff");
+  if (!can(ctx, "see_finances") && !(STAFF_KINDS as string[]).includes(kind)) throw new AppError("forbidden", "This report is for the owner, and for a manager who may see finances");
 }
 const visible = (ctx: Ctx) => (can(ctx, "see_finances") ? undefined : inArray(reports.kind, STAFF_KINDS));
 

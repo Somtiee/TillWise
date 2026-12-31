@@ -23,7 +23,7 @@ export function Invitations({ invitations }: { invitations: Invitation[] }) {
   return (
     <section className="mb-6 rounded-card border border-line bg-surface p-5 shadow-card">
       <h2 className="display text-xl">You have been invited</h2>
-      <p className="mt-1 text-sm text-muted">Join one of these teams, or set up your own business below.</p>
+      <p className="mt-1 text-sm text-muted">Join to work in this business too. It stays separate from any business of your own.</p>
       <ul className="mt-4 divide-y divide-line">
         {invitations.map((invitation) => (
           <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
