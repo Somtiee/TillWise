@@ -89,11 +89,13 @@ export function VoiceRecorder({ onTranscript, onCancel, autoStart = false, max =
     }
     stream.current = media;
     const chosen = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((mime) => MediaRecorder.isTypeSupported(mime)) ?? "";
-    const recorderObject = new MediaRecorder(media, chosen ? { mimeType: chosen } : undefined);
+    // No timeslice: MediaRecorder gives one valid container on stop(). With 250ms chunks, some browsers' concatenated
+    // bytes are a webm Deepgram refuses as "corrupt". The waveform reads the stream directly, not these chunks.
+    const recorderObject = new MediaRecorder(media, { ...(chosen && { mimeType: chosen }), audioBitsPerSecond: 32_000 });
     recorder.current = recorderObject;
     bytes.current = [];
     recorderObject.addEventListener("dataavailable", (event) => { if (event.data.size) bytes.current.push(event.data); });
-    recorderObject.start(250);
+    recorderObject.start();
     setPhase("recording"); setSeconds(0); setLevels([]);
     tick.current = setInterval(() => setSeconds((current) => { const next = current + 1; if (next >= max) requestStop(); return next; }), 1000);
     audio.current = new (window.AudioContext || (window as typeof window & { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();

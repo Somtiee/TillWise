@@ -96,5 +96,6 @@ async function plainError(answer: Response, who: string): Promise<string> {
   if (answer.status === 429) return `${who} has had too many requests. Try again in a moment`;
   if (answer.status >= 500) return `${who} is not well right now (${answer.status})`;
   if (body) console.error(`${who} answered ${answer.status}: ${body.slice(0, 500)}`);
+  if (answer.status === 400 && /corrupt|unsupported/i.test(body)) return "The recording was too short or the file was not complete. Record again, a little longer, and stop when you are done.";
   return `${who} did not accept this request (${answer.status})`;
 }
