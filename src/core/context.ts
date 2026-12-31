@@ -30,8 +30,11 @@ export interface Ctx {
   role: Role;
   /** What the owner changed for this member. Without it the role decides alone. See src/core/permissions.ts. */
   permissions?: Permissions;
-  /** "agent" means the copilot is acting on this user's behalf. */
-  via: "user" | "agent";
+  /**
+   * "agent" means the copilot is acting on this user's behalf. "system" is scheduled work (src/background), which acts with
+   * the owner's sight but may only run commands that change none of the business's own records.
+   */
+  via: "user" | "agent" | "system";
   conversationId?: string;
 }
 

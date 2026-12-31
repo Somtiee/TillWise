@@ -1,4 +1,5 @@
 /** What is known about the services TILLWISE uses for this business: how each last answered, in words that are safe to show. */
+import { log } from "@/core/log";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { connectionActivity, documents } from "@/db/schema";
@@ -29,7 +30,7 @@ async function note(ctx: Ctx, provider: Provider, operation: Work, error: string
 
 /** Does something with a partner's service and keeps note of how it went. Only an AppError's words are kept, because those are TILLWISE's own. */
 export async function tracked<T>(ctx: Ctx, provider: Provider, operation: Work, work: () => Promise<T>): Promise<T> {
-  const keep = (error: string | null) => note(ctx, provider, operation, error).catch((failure) => console.error("Connection activity was not noted", failure));
+  const keep = (error: string | null) => note(ctx, provider, operation, error).catch((failure) => log("error", "connection activity was not noted", { error: failure }));
   try {
     const result = await work();
     await keep(null);

@@ -1,4 +1,5 @@
 /** Fetching and moving the bytes of documents already found under the business's own scope. */
+import { log } from "@/core/log";
 import { createHash, randomUUID } from "node:crypto";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
@@ -88,7 +89,7 @@ export async function moveFiles(ctx: Ctx): Promise<{ moved: number; left: number
       await submitCommand(ctx, relocateDocument, { documentId: file.id, from: file.provider!, storageProvider: provider, storageId }, randomUUID());
       moved += 1;
     } catch (error) {
-      if (!(error instanceof AppError)) console.error(`Moving document ${file.id} failed`, error);
+      if (!(error instanceof AppError)) log("error", "moving a file failed", { document: file.id, error });
       problems.push(`${file.fileName}: ${error instanceof AppError ? error.message : "it could not be moved"}`);
       // The service being down fails every file alike, so there is no use in trying them all.
       if (error instanceof AppError && error.code === "unavailable") break;

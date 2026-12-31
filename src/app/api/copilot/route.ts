@@ -1,3 +1,4 @@
+import { log } from "@/core/log";
 import { z } from "zod";
 import { businessStatus, STATE_LABELS } from "@/agent/provider";
 import { runTurn } from "@/agent/turn";
@@ -25,20 +26,34 @@ export async function POST(request: Request) {
   } catch (error) {
     return respond(() => Promise.reject(error));
   }
+  // One line for each turn: which tools it used and how it ended. Never what was asked or answered.
+  const turnId = crypto.randomUUID().slice(0, 8);
+  const started = Date.now();
+  const seen = { conversation: "", engine: "", model: undefined as string | undefined, tools: [] as string[], drafts: 0 };
+  const ended = (status: string) => log(status === "failed" ? "error" : "info", "copilot turn", { request: turnId, ...seen, status, ms: Date.now() - started });
   const encoder = new TextEncoder();
   const line = (value: unknown) => encoder.encode(`${JSON.stringify(value)}\n`);
   const body = new ReadableStream({
     async pull(controller) {
       try {
         const { done, value } = await turn.next();
-        if (done) controller.close();
-        else controller.enqueue(line(value));
+        if (done) {
+          ended("done");
+          return controller.close();
+        }
+        if (value.type === "start") seen.conversation = value.conversationId;
+        if (value.type === "tool" && value.state !== "running") seen.tools.push(value.state === "done" ? value.name : `${value.name} (failed)`);
+        if (value.type === "approval") seen.drafts += 1;
+        if (value.type === "done") Object.assign(seen, { engine: value.engine, model: value.model });
+        controller.enqueue(line(value));
       } catch (error) {
+        ended("failed");
         controller.enqueue(line(errorBody(error)));
         controller.close();
       }
     },
     async cancel() {
+      ended("stopped");
       await turn.return(undefined);
     },
   });

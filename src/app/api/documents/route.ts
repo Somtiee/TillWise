@@ -1,3 +1,4 @@
+import { log } from "@/core/log";
 import { after } from "next/server";
 import { z } from "zod";
 import { getCtx } from "@/auth/session";
@@ -63,7 +64,7 @@ export async function POST(request: Request) {
     const result = await uploadDocument(ctx, { ...rest, fileName: name, claimedType: type, bytes, key: key.data, ...(own ? { categoryId: category } : { kind: category }) });
     if (result.status === "stored" && result.queued) {
       // Read after answering, so nobody waits for it. What it finds, or that it failed, is kept on the document.
-      after(() => processDocument(ctx, result.documentId).catch((error) => console.error(`Document ${result.documentId} was not read`, error)));
+      after(() => processDocument(ctx, result.documentId).catch((error) => log("error", "document was not read", { document: result.documentId, error })));
     }
     return result;
   });

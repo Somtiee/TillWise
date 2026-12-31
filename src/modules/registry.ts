@@ -25,6 +25,7 @@ import * as reminders from "./reminders";
 import * as reports from "./reports";
 import * as returns from "./returns";
 import * as sales from "./sales";
+import * as background from "./background";
 import * as briefing from "./briefing";
 import * as suppliers from "./suppliers";
 import * as voice from "./voice";
@@ -179,6 +180,8 @@ export const operations: readonly Operation[] = [
   team.cancelInvitation,
   team.changeMember,
   team.removeMember,
+  background.backgroundWork,
+  background.setBackgroundWork,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

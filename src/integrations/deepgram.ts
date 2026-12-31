@@ -2,6 +2,7 @@
  * The Deepgram connector, reached through the Sprites gateway. TILLWISE never holds a Deepgram key: it is set on
  * Fly.io. The upstream is `/v1/listen` for speech to text and `/v1/speak` for text to speech.
  */
+import { log } from "@/core/log";
 import { z } from "zod";
 import type { Business } from "@/core/context";
 import { AppError } from "@/core/errors";
@@ -95,7 +96,7 @@ async function plainError(answer: Response, who: string): Promise<string> {
   if (answer.status === 402) return `${who} ran out of credit`;
   if (answer.status === 429) return `${who} has had too many requests. Try again in a moment`;
   if (answer.status >= 500) return `${who} is not well right now (${answer.status})`;
-  if (body) console.error(`${who} answered ${answer.status}: ${body.slice(0, 500)}`);
+  if (body) log("error", "partner refused", { partner: who, status: answer.status, said: body.slice(0, 300) });
   if (answer.status === 400 && /corrupt|unsupported/i.test(body)) return "The recording was too short or the file was not complete. Record again, a little longer, and stop when you are done.";
   return `${who} did not accept this request (${answer.status})`;
 }

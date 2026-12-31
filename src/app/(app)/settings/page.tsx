@@ -18,6 +18,7 @@ import { listExpenseCategories } from "@/modules/expenses";
 import { listProductCategories } from "@/modules/inventory";
 import { listTaxRates } from "@/modules/taxes";
 import { type ConnectorStatus, connectorStatus } from "@/integrations/gateway";
+import { deepgramStatus } from "@/integrations/deepgram";
 import { pineconeStatus } from "@/integrations/pinecone";
 import { pageCtx } from "../../page-context";
 
@@ -26,7 +27,6 @@ export const metadata: Metadata = { title: "Settings" };
 /** Update a line here only after a real call to the real service has succeeded (see docs/ROADMAP.md). */
 const CONNECTIONS = [
   { name: "WorkOS", use: "Google sign-in", works: true },
-  { name: "Deepgram", use: "Turns speech into text and reads the briefing aloud", works: true },
 ];
 
 const LINKED: Record<ConnectorStatus["state"], string> = { connected: "Connected", restricted: "Access restricted", available: "Not connected", not_offered: "Not offered", unreachable: "Can’t be checked" };
@@ -78,7 +78,7 @@ function ModelRow({ status, isOwner }: { status: ProviderStatus; isOwner: boolea
 export default async function SettingsPage() {
   const ctx = await pageCtx();
   const { business, role } = ctx;
-  const [details, taxes, expenseCategories, productCategories, model, box, pinecone] = await Promise.all([
+  const [details, taxes, expenseCategories, productCategories, model, box, pinecone, deepgram] = await Promise.all([
     runQuery(ctx, businessDetails, {}) as unknown as Promise<BusinessDetails>,
     runQuery(ctx, listTaxRates, {}) as unknown as Promise<TaxRow[]>,
     runQuery(ctx, listExpenseCategories, { includeHidden: true }) as unknown as Promise<CategoryRow[]>,
@@ -86,6 +86,7 @@ export default async function SettingsPage() {
     providerStatus(),
     connectorStatus(["box"], "Box"),
     pineconeStatus(),
+    deepgramStatus(),
   ]);
   const terms = currentTerms();
   const permission = permissionOf(business);
@@ -116,6 +117,8 @@ export default async function SettingsPage() {
             ))}
           </dl>
         </Card>
+        <Card title="Team" order={2} action={<ButtonLink href="/settings/team" size="sm">Open</ButtonLink>}><p className="text-pretty text-muted">Who works in this business, and what each may do.</p></Card>
+        <Card title="Scheduled checks" order={2} action={<ButtonLink href="/settings/checks" size="sm">Open</ButtonLink>}><p className="text-pretty text-muted">What TILLWISE looks over for you every day, and what it found.</p></Card>
         <Card title="Taxes on sales" order={3}><TaxList taxes={taxes} /></Card>
         {hasRole(role, "manager") && <Card title="Product categories" order={4}><CategoryList kind="product" rows={productCategories} /></Card>}
         {hasRole(role, "manager") && <Card title="Expense categories" order={5}><CategoryList kind="expense" rows={expenseCategories} /></Card>}
@@ -127,14 +130,13 @@ export default async function SettingsPage() {
         <Card title={<span id="connections" className="scroll-mt-24">Connections</span>} order={6}>
           <ul className="divide-y divide-line">
             <ModelRow status={model} isOwner={role === "owner"} />
-            {[{ name: "Box", use: "Keeps the original files", status: box }, { name: "Pinecone", use: "Finds things by meaning in your documents", status: pinecone }].map(({ name, use, status }) => (
+            {[{ name: "Box", use: "Keeps the original files", status: box }, { name: "Pinecone", use: "Finds things by meaning in your documents", status: pinecone }, { name: "Deepgram", use: "Turns speech into text and reads the briefing aloud", status: deepgram }].map(({ name, use, status }) => (
               <li key={name} className="flex items-center justify-between gap-4 py-3">
                 <span><span className="block font-medium">{name}</span><span className="block text-sm text-muted">{use}</span></span>
                 <Chip tone={status.state === "connected" ? "ok" : "warn"} icon={status.state === "connected" ? "check" : undefined}>{LINKED[status.state]}</Chip>
               </li>
             ))}
-            {hasRole(role, "manager") && <li className="py-3"><ButtonLink href="/settings/connections" size="sm">Box and Pinecone details</ButtonLink></li>}
-            <li className="py-3"><ButtonLink href="/settings/team" size="sm">Team and permissions</ButtonLink></li>
+            {hasRole(role, "manager") && <li className="py-3"><ButtonLink href="/settings/connections" size="sm">Details and permissions</ButtonLink></li>}
             {CONNECTIONS.map((item) => (
               <li key={item.name} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                 <span><span className="block font-medium">{item.name}</span><span className="block text-sm text-muted">{item.use}</span></span>

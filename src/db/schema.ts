@@ -962,6 +962,34 @@ export const connectionActivity = pgTable(
   (t) => [unique("connection_activity_key").on(t.businessId, t.provider, t.operation)],
 );
 
+/**
+ * Scheduled work, one row for each piece of work and period. The key is what stops it being done twice: a second start on
+ * the same period finds the row and leaves it alone, unless the first failed or never came back.
+ */
+export const taskRuns = pgTable(
+  "task_runs",
+  {
+    id: id(),
+    businessId: businessId(),
+    task: text("task").notNull(),
+    /** The day it is about where the business trades. For monthly work, the first day of that month. */
+    period: date("period").notNull(),
+    status: text("status").$type<"running" | "done" | "failed">().notNull().default("running"),
+    /** How often it was started. Also the proof that whoever finishes it is the one who started it last. */
+    attempts: integer("attempts").notNull().default(1),
+    startedBy: text("started_by").$type<"schedule" | "person">().notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    result: jsonb("result"),
+    error: text("error"),
+  },
+  (t) => [
+    unique("task_runs_key").on(t.businessId, t.task, t.period),
+    check("task_runs_status_valid", sql`${t.status} in ('running', 'done', 'failed')`),
+    check("task_runs_started_by_valid", sql`${t.startedBy} in ('schedule', 'person')`),
+  ],
+);
+
 /** The record a document backs up. Unlinking keeps the row, so the history of a document stays whole. */
 export const documentLinks = pgTable(
   "document_links",

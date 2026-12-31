@@ -12,6 +12,7 @@
 // Server-only by convention: only session.ts and server routes import this. Client code does not,
 // and the dynamic imports of @workos-inc/authkit-nextjs below keep the WorkOS surface out of any
 // bundle that does not reach a WorkOS code path.
+import { log } from "@/core/log";
 import { AppError } from "@/core/errors";
 
 export interface Identity {
@@ -58,7 +59,7 @@ export async function getIdentity(): Promise<Identity | null> {
     session = await withAuth();
   } catch (error) {
     // Treated as signed out, but never silently: a real fault here would otherwise look like a sign-in loop.
-    console.error("Could not read the session:", error instanceof Error ? error.message : "unknown error");
+    log("error", "could not read the session", { error });
     return null;
   }
   if (!session.user) return null;

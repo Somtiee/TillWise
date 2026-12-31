@@ -1,5 +1,10 @@
+import { randomUUID } from "node:crypto";
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { z } from "zod";
 import { AppError, type ErrorCode } from "@/core/errors";
+import { log, requestId, withRequest } from "@/core/log";
+import { settled } from "@/core/operations";
 
 const STATUS: Record<ErrorCode, number> = {
   unauthenticated: 401,
@@ -12,21 +17,58 @@ const STATUS: Record<ErrorCode, number> = {
   server_error: 500,
 };
 
-/** Expected errors keep their message; anything else is logged and hidden. */
-export function errorBody(error: unknown): { error: { code: ErrorCode | "internal"; message: string } } {
+/** Expected errors keep their message; anything else is logged and hidden. `request` is what to look for in the log. */
+export function errorBody(error: unknown): { error: { code: ErrorCode | "internal"; message: string; request?: string } } {
   if (error instanceof AppError) return { error: { code: error.code, message: error.message } };
-  console.error(error);
-  return { error: { code: "internal", message: "Something went wrong. Nothing was changed." } };
+  log("error", "unexpected error", { error });
+  return { error: { code: "internal", message: "Something went wrong. Nothing was changed.", request: requestId() } };
 }
 
-export async function respond(work: () => Promise<unknown>): Promise<Response> {
+const statusOf = (code: ErrorCode | "internal") => (code === "internal" ? 500 : STATUS[code]);
+
+/** The path without its query, which can hold what someone searched for. Set by the sign-in check in middleware.ts. */
+async function pathOf(): Promise<string | undefined> {
   try {
-    return Response.json({ data: await work() });
-  } catch (error) {
-    const body = errorBody(error);
-    return Response.json(body, { status: body.error.code === "internal" ? 500 : STATUS[body.error.code] });
+    const url = (await headers()).get("x-url");
+    return url ? new URL(url).pathname : undefined;
+  } catch {
+    return undefined; // Not inside a request, as in a test.
   }
 }
+
+/** Gives the work a request id, waits for what it left running before the server may stop, and logs one line at the end. */
+export async function traced(work: () => Promise<Response>): Promise<Response> {
+  const id = randomUUID().slice(0, 8);
+  return withRequest(id, async () => {
+    const started = Date.now();
+    const path = await pathOf();
+    const response = await work();
+    log(response.status >= 500 ? "error" : "info", "request", { path, status: response.status, ms: Date.now() - started });
+    try {
+      after(settled);
+    } catch {
+      // Not inside a request, as in a test.
+    }
+    response.headers.set("x-request-id", id);
+    return response;
+  });
+}
+
+export const respond = (work: () => Promise<unknown>): Promise<Response> =>
+  traced(async () => {
+    try {
+      return Response.json({ data: await work() });
+    } catch (error) {
+      const body = errorBody(error);
+      return Response.json(body, { status: statusOf(body.error.code) });
+    }
+  });
+
+/** For a route that answers with something other than JSON when it works. */
+export const refuse = (error: unknown): Response => {
+  const body = errorBody(error);
+  return Response.json(body, { status: statusOf(body.error.code) });
+};
 
 /** Requiring a JSON content type makes browsers preflight cross-site posts, which blocks CSRF. */
 export async function readJson<S extends z.ZodType>(request: Request, schema: S): Promise<z.output<S>> {

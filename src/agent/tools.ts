@@ -1,3 +1,4 @@
+import { log } from "@/core/log";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Ctx } from "@/core/context";
@@ -38,7 +39,7 @@ export async function callTool(ctx: Ctx, call: { id: string; name: string; input
     return { ok: true, value: outcome, outcome };
   } catch (error) {
     if (error instanceof AppError) return { ok: false, message: error.message };
-    console.error(`Tool ${call.name} failed`, error);
+    log("error", "tool failed", { tool: call.name, error });
     return { ok: false, message: "The tool failed unexpectedly. Nothing was changed." };
   }
 }

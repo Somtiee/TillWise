@@ -6,6 +6,7 @@
  *
  * The app holds no key and knows no gateway address or connector id: it asks the gateway each time.
  */
+import { log } from "@/core/log";
 import type { Business } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { CLAUDE, forgetConnectors, knownConnectors, matchesConnector } from "@/integrations/gateway";
@@ -171,7 +172,7 @@ export const modelAnswered = () => void (failure = null);
 export function modelFailed(error: unknown): { state: ProviderState; error: AppError } {
   if (!(error instanceof ModelError)) throw error;
   const { status, code } = error;
-  console.error("Model request failed", status, code);
+  log("error", "model request failed", { status, code });
   const { name, refused } = chosen();
   const [state, detail]: [ProviderState, string] =
     status === 402 || code === "quota_exceeded" || code.includes("enforced_spend_limit_reached")

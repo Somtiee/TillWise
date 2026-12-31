@@ -1,7 +1,18 @@
+import { execSync } from "node:child_process";
 import type { NextConfig } from "next";
+
+/** Which commit is running, for /api/health. Empty when built outside a checkout. */
+function commit(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    return "";
+  }
+}
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  env: { BUILD_COMMIT: commit() },
   // The dev badge sits on top of the mobile tab bar. Build and runtime errors still open their overlay.
   devIndicators: false,
   // Loaded from node_modules as they are: they find their own fonts and workers beside themselves.

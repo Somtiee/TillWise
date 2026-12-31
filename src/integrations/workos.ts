@@ -3,6 +3,7 @@
  * proves who accepted it. Each business that invites someone gets one WorkOS organisation, marked with the business's id.
  * It uses the key that sign-in already needs. There is no second identity system.
  */
+import { log } from "@/core/log";
 import { AppError } from "@/core/errors";
 import { inDevMode, workosConfigured } from "@/auth/provider";
 
@@ -21,7 +22,7 @@ const isStatus = (error: unknown, ...codes: number[]) => codes.includes((error a
 function plain(error: unknown): AppError {
   if (error instanceof AppError) return error;
   const { status, code, message } = error as Failure;
-  console.error("WorkOS refused:", status, code, message);
+  log("error", "partner refused", { partner: "WorkOS", status, code, said: message?.slice(0, 300) });
   if (status === 429) return new AppError("unavailable", "WorkOS has had too many requests for now. Try again later");
   if (status === 401 || status === 403) return new AppError("unavailable", "WorkOS refused this server's key");
   if (/already.*member/.test(`${code} ${message}`)) return new AppError("conflict", "This person already belongs to the business in WorkOS");

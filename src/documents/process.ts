@@ -1,4 +1,5 @@
 /** Reads a stored document and files what it found for a person to check. Every step it takes is a command, so the history shows it. */
+import { log } from "@/core/log";
 import { randomUUID } from "node:crypto";
 import { isNull } from "drizzle-orm";
 import type { Ctx } from "@/core/context";
@@ -48,7 +49,7 @@ export async function processDocument(ctx: Ctx, documentId: string): Promise<voi
       : null;
     await run(finishReading, { documentId, outcome: "read", method: fields ? rulesFinder.name : reader.name, pages, fields });
   } catch (error) {
-    if (!(error instanceof AppError)) console.error(`Reading document ${documentId} failed`, error);
+    if (!(error instanceof AppError)) log("error", "reading failed", { document: documentId, error });
     const reason = error instanceof AppError ? error.message : "The file could not be read. It may be damaged or protected with a password";
     await run(finishReading, { documentId, outcome: "failed", method: "none", reason });
   }

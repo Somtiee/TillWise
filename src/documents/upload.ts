@@ -1,4 +1,5 @@
 /** Taking in one file: check the bytes, note it, store it, note where. Each step can fail without leaving a broken document behind. */
+import { log } from "@/core/log";
 import { createHash } from "node:crypto";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
@@ -57,7 +58,7 @@ export async function uploadDocument(ctx: Ctx, request: UploadRequest): Promise<
   try {
     stored = await storeFile(ctx, { businessId: ctx.business.id, documentId, fileName: file.fileName, kind: about.categoryId ? "custom" : ((about.kind ?? "general") as CategoryKey), bytes, mimeType: file.mimeType }, newerThan);
   } catch (error) {
-    console.error(`Storing document ${documentId} failed`, error);
+    log("error", "storing failed", { document: documentId, error });
     const reason = error instanceof AppError ? error.message : "The file could not be stored. Try again";
     await submitCommand(ctx, failUpload, { documentId, reason }, `${key}:fail`);
     throw new AppError("unavailable", reason);

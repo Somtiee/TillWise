@@ -8,6 +8,7 @@
  *
  * https://docs.pinecone.io/guides/search/semantic-search
  */
+import { log } from "@/core/log";
 import { z } from "zod";
 import { AppError } from "@/core/errors";
 import { connectorUrl, connectorStatus } from "./gateway";
@@ -55,7 +56,7 @@ async function refused(action: string, response: Response): Promise<AppError> {
     // Some refusals are plain words.
   }
   const { status } = response;
-  console.error(`Pinecone could not ${action}: ${status} ${text.slice(0, 300)}`);
+  log("error", "partner refused", { partner: "Pinecone", action, status, said: text.slice(0, 300) });
   if (status === 401) return new AppError("unavailable", "Pinecone does not accept the key on this connection. The owner has to connect it again on Fly.io");
   if (status === 429 && reason === "MONTHLY_LIMIT_EXCEEDED") return new AppError("unavailable", "This month's free Pinecone allowance is used up. Search by words still works");
   if (status === 429) return new AppError("unavailable", "Pinecone is busy. Try again in a minute");

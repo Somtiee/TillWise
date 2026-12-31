@@ -13,6 +13,7 @@
  * Download: https://developer.box.com/reference/get-files-id-content
  * Folders: https://developer.box.com/reference/post-folders
  */
+import { log } from "@/core/log";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { AppError } from "@/core/errors";
@@ -77,7 +78,7 @@ async function refused(action: string, response: Response): Promise<AppError> {
   const text = (await response.text().catch(() => "")).slice(0, 2_000);
   const { status } = response;
   const code = problem.safeParse(json(text)).data?.code ?? "";
-  console.error(`Box could not ${action}: ${status} ${text.slice(0, 300)}`);
+  log("error", "partner refused", { partner: "Box", action, status, said: text.slice(0, 300) });
   if (status === 401) return new AppError("unavailable", "Box no longer accepts this connection. The owner has to connect it again on Fly.io");
   if (status === 404) return new AppError("not_found", "It is not in Box any more. Someone may have moved it to the trash or taken away access");
   if (code === "storage_limit_exceeded") return new AppError("unavailable", "The Box account is full, so nothing more can be kept there");

@@ -1,4 +1,5 @@
 /** Sending and taking invitations: WorkOS does its part first, and TILLWISE says it happened only when WorkOS did. */
+import { log } from "@/core/log";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { submitCommand } from "@/core/operations";
@@ -26,7 +27,7 @@ export async function inviteMember(ctx: Ctx, me: Identity, input: unknown, key: 
     return { invitationId, email, expiresAt: sent.expiresAt };
   } catch (error) {
     const message = error instanceof AppError ? error.message : "It could not be sent";
-    await submitCommand(ctx, finishInvitation, { invitationId, organizationId, error: message }, `${key}:failed`).catch((failure) => console.error("An invitation that failed was not noted", failure));
+    await submitCommand(ctx, finishInvitation, { invitationId, organizationId, error: message }, `${key}:failed`).catch((failure) => log("error", "an invitation that failed was not noted", { error: failure }));
     throw error;
   }
 }
@@ -50,5 +51,5 @@ export async function acceptInvitation(person: Person, invitationId: string) {
 export async function refuseInvitation(person: Person, invitationId: string) {
   const invitation = await mine(person, invitationId);
   await declineInvitation(person.userId, invitation);
-  await revokeInvitation(invitation.workosInvitationId).catch((error) => console.error("A declined invitation is still open in WorkOS", error));
+  await revokeInvitation(invitation.workosInvitationId).catch((error) => log("error", "a declined invitation is still open in WorkOS", { error }));
 }

@@ -109,7 +109,7 @@ export const teamActivity = defineQuery({
       rows: rows.slice(0, limit).map(({ details, name, email, askedName, askedEmail, ...row }) => {
         const kept = details as Json;
         const decided = typeof kept.approvalId === "string";
-        const who = email ? nameOf({ name, email }) : "TILLWISE";
+        const who = email && row.actor !== "system" ? nameOf({ name, email }) : "TILLWISE";
         const asked = askedEmail ? nameOf({ name: askedName, email: askedEmail }) : null;
         return {
           id: row.id, at: row.at, what: words(row.action), about: about(kept),

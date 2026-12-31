@@ -2,6 +2,7 @@
  * Keeping Pinecone's copy in step with the documents. The state of each copy is on the document, beside its own status.
  * The slow part always runs outside a transaction, after the change that called for it is saved.
  */
+import { log } from "@/core/log";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { businesses, customers, documentCategories, documentChunks, documents, suppliers } from "@/db/schema";
@@ -75,7 +76,7 @@ async function indexOne(ctx: Ctx, documentId: string): Promise<SearchStatus | nu
     await tracked(ctx, "pinecone", "index", () => keepPassages(namespaceOf(ctx.business.id), records));
     return await finish("indexed", { searchParts: records.length });
   } catch (error) {
-    if (!(error instanceof AppError)) console.error(`Indexing document ${documentId} failed`, error);
+    if (!(error instanceof AppError)) log("error", "indexing failed", { document: documentId, error });
     return finish("failed", { searchError: error instanceof AppError ? error.message : "Indexing did not work. Try again" });
   }
 }

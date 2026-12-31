@@ -1,3 +1,4 @@
+import { log } from "@/core/log";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema";
@@ -12,7 +13,7 @@ async function connect(): Promise<Database> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   const pool = new pg.Pool({ connectionString, max: 10 });
-  pool.on("error", (error) => console.error("Idle database connection failed", error));
+  pool.on("error", (error) => log("error", "idle database connection failed", { error }));
 
   // Row-level security is silently skipped for superusers and table owners. Refuse to run that way.
   const { rows } = await pool.query<{ unsafe: boolean }>(`

@@ -3,6 +3,7 @@
  * src/modules/registry.ts. The HTTP API and the copilot's tools are both generated from that
  * registry, so validation, permissions, approvals, idempotency and audit apply to both equally.
  */
+import { log } from "@/core/log";
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -116,7 +117,7 @@ function carryOn(ctx: Ctx, command: Command, input: unknown, result: Json) {
   if (!command.afterwards) return;
   const work: Promise<void> = command
     .afterwards({ ...ctx }, input as never, result)
-    .catch((error: unknown) => console.error(`What follows ${command.name} failed`, error))
+    .catch((error: unknown) => log("error", "work after a command failed", { command: command.name, error }))
     .finally(() => underway.delete(work));
   underway.add(work);
 }
@@ -183,7 +184,9 @@ export async function submitCommand(
     }
 
     const { input, summary, sensitive } = await command.prepare(txCtx, requested);
-    const level = approvalLevel(ctx, command.harmless?.(input) ?? false, sensitive);
+    const harmless = command.harmless?.(input) ?? false;
+    if (ctx.via === "system" && (command.financial || sensitive || !(harmless || command.internal))) throw new AppError("forbidden", "Scheduled work can't change the business's records");
+    const level = approvalLevel(ctx, harmless, sensitive);
     let outcome: Outcome;
     if (level === "none") {
       const { result, audit } = await command.run(txCtx, input);

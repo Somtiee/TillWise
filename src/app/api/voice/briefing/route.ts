@@ -7,7 +7,7 @@ import { DAILY_VOICE_MINUTES, recordVoiceUse, voicePermission } from "@/agent/vo
 import { deepgramStatus, speak } from "@/integrations/deepgram";
 import { dailyBriefing } from "@/modules/briefing";
 import { tracked } from "@/modules/connections";
-import { errorBody } from "../../respond";
+import { refuse, traced } from "../../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 interface Cached { expires: number; bytes: Buffer; contentType: string; etag: string }
 const cache = new Map<string, Cached>();
 
-export async function GET(request: Request) {
+export const GET = (request: Request) => traced(() => read(request));
+
+async function read(request: Request): Promise<Response> {
   try {
     const ctx = await getCtx();
     const status = await deepgramStatus();
@@ -34,7 +36,6 @@ export async function GET(request: Request) {
     cache.set(ctx.business.id, { expires: Date.now() + 60_000, bytes: audio.bytes, contentType: audio.contentType, etag });
     return new Response(audio.bytes as BodyInit, { headers: { "content-type": audio.contentType, "cache-control": "private, max-age=60", etag } });
   } catch (error) {
-    const body = errorBody(error);
-    return Response.json(body, { status: body.error.code === "internal" ? 500 : body.error.code === "unauthenticated" ? 401 : body.error.code === "forbidden" ? 403 : 409 });
+    return refuse(error);
   }
 }
