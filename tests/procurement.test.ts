@@ -294,6 +294,7 @@ describe("who owes what", () => {
     const debts = await query(ctx, "customer_debts");
     expect(debts.rows.map((r: any) => [r.customer.name, r.daysLate, r.owed.minor])).toEqual([["Ada", 40, 1_500_00], ["Ben", 10, 3_000_00], ["Ada", 0, 1_000_00]]);
     expect(debts.buckets.map((b: any) => b.total.minor)).toEqual([1_000_00, 3_000_00, 1_500_00, 0, 0]);
+    expect(debts.byCustomer.map((c: any) => [c.name, c.owed.minor, c.overdue.minor, c.notYetDue.minor, c.open, c.late, c.oldestDaysLate])).toEqual([["Ben", 3_000_00, 3_000_00, 0, 1, 1, 10], ["Ada", 2_500_00, 1_500_00, 1_000_00, 2, 1, 40]]);
     expect(debts.total.minor).toBe((await query(ctx, "business_summary", everything)).customersOweNow.minor);
     expect((await query(ctx, "needs_attention")).map((item: any) => [item.kind, item.note])).toEqual([["customer_payment", "40 days past due"], ["customer_payment", "10 days past due"]]);
   });
@@ -307,6 +308,7 @@ describe("who owes what", () => {
     await receive("1", 0, daysFromNow(4));
     const bills = await query(ctx, "supplier_payables");
     expect(bills.rows.map((r: any) => [r.daysLate, r.owed.minor])).toEqual([[3, 2_000_00], [0, 1_000_00]]);
+    expect(bills.bySupplier).toMatchObject([{ name: "Alpha", owed: { minor: 3_000_00 }, overdue: { minor: 2_000_00 }, notYetDue: { minor: 1_000_00 }, oldestDaysLate: 3 }]);
     expect(bills.total.minor).toBe((await query(ctx, "business_summary", everything)).suppliersOwedNow.minor);
     expect((await query(ctx, "needs_attention")).map((item: any) => item.late)).toEqual([true, false]);
   });

@@ -81,6 +81,26 @@ export function age<T extends { owedMinor: number; dueOn: string }>(ctx: Ctx, ro
   };
 }
 
+/** One line for each customer or supplier in an aged list, so nobody has to add up their sales or bills. Most overdue first. */
+export function perParty<R extends { owed: { minor: number }; daysLate: number }>(ctx: Ctx, rows: readonly R[], partyOf: (row: R) => { id: string; name: string }) {
+  const parties = new Map<string, { name: string; owed: number; overdue: number; open: number; late: number; oldestDaysLate: number }>();
+  for (const row of rows) {
+    const { id, name } = partyOf(row);
+    const sum = parties.get(id) ?? { name, owed: 0, overdue: 0, open: 0, late: 0, oldestDaysLate: 0 };
+    sum.owed = safeInteger(sum.owed + row.owed.minor);
+    sum.open += 1;
+    if (row.daysLate > 0) {
+      sum.overdue = safeInteger(sum.overdue + row.owed.minor);
+      sum.late += 1;
+      sum.oldestDaysLate = Math.max(sum.oldestDaysLate, row.daysLate);
+    }
+    parties.set(id, sum);
+  }
+  return [...parties]
+    .map(([id, sum]) => ({ id, ...sum, owed: cash(ctx, sum.owed), overdue: cash(ctx, sum.overdue), notYetDue: cash(ctx, sum.owed - sum.overdue) }))
+    .sort((a, b) => b.overdue.minor - a.overdue.minor || b.owed.minor - a.owed.minor);
+}
+
 /** Fields someone cleared on a form become empty in the record. Fields left out stay as they are. */
 export const emptyToNull = (fields: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value === "" ? null : value]));

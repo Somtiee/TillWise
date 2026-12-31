@@ -7,7 +7,7 @@ import { amountInput, parseAmount } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { accountInput, resolveAccount } from "./accounts";
 import { insertPayment, lockParty, settle } from "./settlement";
-import { addDays, age, cash, contains, emptyToNull, idInput, limitInput, methodInput, nameInput, noteInput, reasonInput, referenceInput, searchInput } from "./shared";
+import { addDays, age, cash, contains, emptyToNull, idInput, limitInput, methodInput, nameInput, noteInput, perParty, reasonInput, referenceInput, searchInput } from "./shared";
 
 export async function loadCustomer(ctx: TxCtx, id: string) {
   const [customer] = await ctx.tx
@@ -193,11 +193,12 @@ export const openSales = (ctx: TxCtx) =>
 
 export const customerDebts = defineQuery({
   name: "customer_debts",
-  description: "Every unpaid sale, how late it is under the customer's payment terms, and the total owed in each age group.",
+  description: "Every unpaid sale, how late it is under the customer's payment terms, the total owed in each age group, and what each customer owes and is late with altogether.",
   input: z.object({}),
   minRole: "manager",
   async run(ctx) {
-    return age(ctx, await openSales(ctx), today(ctx.business.timezone));
+    const aged = age(ctx, await openSales(ctx), today(ctx.business.timezone));
+    return { ...aged, byCustomer: perParty(ctx, aged.rows, (row) => row.customer) };
   },
 });
 

@@ -5,7 +5,7 @@ import { today, type TxCtx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { formatQuantity } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
-import { age, cash, contains, emptyToNull, idInput, limitInput, nameInput, searchInput } from "./shared";
+import { age, cash, contains, emptyToNull, idInput, limitInput, nameInput, perParty, searchInput } from "./shared";
 import { loadProducts } from "./stock";
 
 export async function loadSupplier(ctx: TxCtx, id: string) {
@@ -199,7 +199,7 @@ export const openBills = (ctx: TxCtx) =>
 
 export const supplierPayables = defineQuery({
   name: "supplier_payables",
-  description: "Every supplier bill not fully paid, how late it is, and the total owed in each age group.",
+  description: "Every supplier bill not fully paid, how late it is, the total owed in each age group, and what each supplier is owed and how much of it is late.",
   input: z.object({}),
   minRole: "manager",
   async run(ctx) {
@@ -207,6 +207,7 @@ export const supplierPayables = defineQuery({
     // Paying a supplier clears their oldest bills first, so each row also says what they are owed altogether.
     const owes = new Map<string, number>();
     for (const bill of bills) owes.set(bill.supplier.id, (owes.get(bill.supplier.id) ?? 0) + bill.owedMinor);
-    return age(ctx, bills.map((bill) => ({ ...bill, supplier: { ...bill.supplier, owes: cash(ctx, owes.get(bill.supplier.id)!).display } })), today(ctx.business.timezone));
+    const aged = age(ctx, bills.map((bill) => ({ ...bill, supplier: { ...bill.supplier, owes: cash(ctx, owes.get(bill.supplier.id)!).display } })), today(ctx.business.timezone));
+    return { ...aged, bySupplier: perParty(ctx, aged.rows, (row) => row.supplier) };
   },
 });

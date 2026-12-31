@@ -109,7 +109,8 @@ export function VoiceRecorder({ onTranscript, onCancel, autoStart = false, max =
       analyserNode.getByteTimeDomainData(data);
       let total = 0;
       for (const sample of data) total += Math.abs(sample - 128);
-      setLevels((current) => [...current.slice(-120), total / data.length / 128]);
+      // Speech is quiet beside the loudest sound a microphone can take, so it is lifted to where it can be seen.
+      setLevels((current) => [...current.slice(-120), Math.min(1, Math.sqrt(total / data.length / 128) * 1.8)]);
       raf.current = requestAnimationFrame(draw);
     };
     draw();
