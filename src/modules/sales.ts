@@ -1,7 +1,8 @@
 import { and, asc, between, desc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { accounts, customers, paymentAllocations, payments, saleBalances, saleItems, saleReturnItems, saleReturns, sales, users } from "@/db/schema";
-import { type Ctx, dateInput, hasRole, resolveDate, today, type TxCtx } from "@/core/context";
+import { type Ctx, dateInput, resolveDate, today, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { amountInput, formatAmount, formatQuantity, lineTotal, parseAmount, parseQuantity, quantityInput, share } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
@@ -298,7 +299,7 @@ export const getSale = defineQuery({
       .where(eq(sales.id, input.saleId));
     if (!row) throw new AppError("not_found", "Sale not found");
     const { sale, customer, by } = row;
-    const isManager = hasRole(ctx.role, "manager");
+    const isManager = can(ctx, "see_finances");
     const balance = await saleBalance(ctx, sale.id);
     const items = await tx.select().from(saleItems).where(eq(saleItems.saleId, sale.id)).orderBy(saleItems.position);
     const units = new Map([...(await loadProducts(ctx, items.map((item) => item.productId), { inactive: true })).values()].map((product) => [product.id, product.unit]));

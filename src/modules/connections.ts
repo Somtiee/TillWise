@@ -8,8 +8,8 @@ import { AppError } from "@/core/errors";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { idInput } from "./shared";
 
-export type Provider = "box" | "pinecone";
-export type Work = "upload" | "version" | "download" | "check" | "index" | "search" | "clear";
+export type Provider = "box" | "pinecone" | "deepgram" | "workos";
+export type Work = "upload" | "version" | "download" | "check" | "index" | "search" | "clear" | "transcribe" | "speak" | "invite" | "revoke" | "remove";
 
 const scopeOf = (ctx: Ctx) => ({ businessId: ctx.business.id, userId: ctx.userId });
 
@@ -42,7 +42,7 @@ export async function tracked<T>(ctx: Ctx, provider: Provider, operation: Work, 
 
 export const connectionHistory = defineQuery({
   name: "connection_history",
-  description: "How Box and Pinecone last answered for this business.",
+  description: "How the connected services last answered for this business.",
   input: z.object({}),
   minRole: "manager",
   copilot: false,

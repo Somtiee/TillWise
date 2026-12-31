@@ -3,7 +3,6 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { ApprovalSlips } from "@/components/approval-slips";
 import { Mark } from "@/components/brand";
 import { Icon } from "@/components/icons";
@@ -11,6 +10,7 @@ import { useUi } from "@/components/shell/ui-state";
 import { Button, IconButton } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Chip, Skeleton } from "@/components/ui/states";
+import { VoiceRecorder } from "@/components/voice/recorder";
 import { Evidence } from "./evidence";
 import { History } from "./history";
 import { type Reply, useCopilot } from "./provider";
@@ -178,6 +178,8 @@ function Opening({ roomy }: { roomy: boolean }) {
 export function Thread({ roomy = false }: { roomy?: boolean }) {
   const { messages, busy, send, stop, history } = useCopilot();
   const [draft, setDraft] = useState("");
+  const [recording, setRecording] = useState(false);
+  useEffect(() => { if (typeof window !== 'undefined' && sessionStorage.getItem('voice:open') === '1') { sessionStorage.removeItem('voice:open'); setRecording(true); } }, []);
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -240,13 +242,27 @@ export function Thread({ roomy = false }: { roomy?: boolean }) {
             }}
             className="max-h-40 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2.5 py-2 leading-6 outline-none placeholder:text-muted pointer-coarse:min-h-11 pointer-coarse:py-2.5"
           />
-          <IconButton name="mic" label="Speak" onClick={() => toast("Voice is not connected yet", { description: "Type your question for now. Speaking arrives with the voice module." })} />
+          <IconButton name="mic" label={recording ? "Close voice" : "Say what happened"} aria-pressed={recording} onClick={() => setRecording((current) => !current)} className={recording ? "bg-brand text-on-brand hover:bg-brand-hover" : undefined} />
           {busy ? (
             <IconButton name="stop" label="Stop answering" onClick={stop} className="bg-sunken text-ink" />
           ) : (
             <IconButton name="send" label="Send" type="submit" disabled={!draft.trim()} className={draft.trim() ? "bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand" : "opacity-50"} />
           )}
         </div>
+        {recording && (
+          <div className={`${column} mt-3`}>
+            <VoiceRecorder
+              autoStart
+              onTranscript={(result) => {
+                setRecording(false);
+                setDraft((current) => (current.trim() ? `${current} ${result.transcript}` : result.transcript));
+                requestAnimationFrame(() => field.current?.focus());
+              }}
+              onCancel={() => setRecording(false)}
+            />
+            <p className="mt-2 text-xs text-muted">The transcript lands in the box above. Nothing is recorded until you send it and confirm the preview.</p>
+          </div>
+        )}
       </form>
     </div>
   );

@@ -134,6 +134,7 @@ export default async function SettingsPage() {
               </li>
             ))}
             {hasRole(role, "manager") && <li className="py-3"><ButtonLink href="/settings/connections" size="sm">Box and Pinecone details</ButtonLink></li>}
+            <li className="py-3"><ButtonLink href="/settings/team" size="sm">Team and permissions</ButtonLink></li>
             {CONNECTIONS.map((item) => (
               <li key={item.name} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                 <span><span className="block font-medium">{item.name}</span><span className="block text-sm text-muted">{item.use}</span></span>

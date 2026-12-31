@@ -32,7 +32,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Box: folders, upload, versions, download, checks, moving files in | Working. On 2026-12-29 files uploaded on the live site were found in Box unchanged and downloaded again, in the demo shop. Missing files and refused permissions were tried against a stand-in only. See [DOCUMENTS.md](DOCUMENTS.md) |
 | Pinecone: indexing and search by meaning | Working. On 2026-12-29 nine demo documents were indexed on the live site and found by meaning, and Gemini answered three questions from them, naming the document. Off for a real business until its owner agrees |
 | Search inside documents by number and words, with the passage and page | Working on real files, covered by tests. Checked on the live site on 2026-12-29, in the demo shop: a search showed the passage and page, and Gemini answered a question from an invoice, naming the file and page |
-| Deepgram | Not started |
+| Deepgram | Connector live and adapter in place; voice settings, recorder UI and spoken briefing shipping in this build. "Working" after a verified call on the live site |
 
 ## Next: prove the Sprite (biggest risk, do this first)
 

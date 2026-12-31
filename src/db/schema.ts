@@ -9,6 +9,7 @@
  * - Financial rows are immutable once posted: corrections void the row and record a new one.
  *   Column-level grants in the security migration enforce this for the runtime role.
  */
+import type { Permissions } from "@/core/permissions";
 import type { Preview } from "@/core/preview";
 import type { TaxLine } from "@/core/sale-math";
 import type { SearchStatus } from "@/documents/categories";
@@ -131,9 +132,49 @@ export const memberships = pgTable(
       .notNull()
       .references(() => users.id),
     role: roleEnum("role").notNull(),
+    /** Only what the owner changed for this person. See src/core/permissions.ts. */
+    permissions: jsonb("permissions").$type<Permissions>().notNull().default({}),
+    /** The same membership as WorkOS knows it, once this person has joined through an invitation. */
+    workosMembershipId: text("workos_membership_id"),
+    /** Somebody who was removed keeps the row, so that the history still says who did what. It gives no access. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedBy: uuid("removed_by").references(() => users.id),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.businessId, t.userId] }), index("memberships_user_idx").on(t.userId)],
+);
+
+export const INVITATION_STATUSES = ["sending", "sent", "failed", "accepted", "declined", "revoked"] as const;
+export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
+
+/** "sent" is written only after WorkOS has said that it took the invitation. */
+export const invitations = pgTable(
+  "invitations",
+  {
+    id: id(),
+    businessId: businessId(),
+    /** Always lower case. */
+    email: text("email").notNull(),
+    role: roleEnum("role").notNull(),
+    permissions: jsonb("permissions").$type<Permissions>().notNull().default({}),
+    status: text("status").$type<InvitationStatus>().notNull().default("sending"),
+    error: text("error"),
+    workosInvitationId: text("workos_invitation_id"),
+    invitedBy: uuid("invited_by").notNull().references(() => users.id),
+    acceptedBy: uuid("accepted_by").references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("invitations_status_valid", sql`${t.status} in ('sending', 'sent', 'failed', 'accepted', 'declined', 'revoked')`),
+    check("invitations_role_valid", sql`${t.role} <> 'owner'`),
+    check("invitations_email_lower", sql`${t.email} = lower(${t.email})`),
+    unique("invitations_tenant_key").on(t.businessId, t.id),
+    // One open invitation for each address in a business.
+    uniqueIndex("invitations_open_key").on(t.businessId, t.email).where(sql`${t.status} in ('sending', 'sent')`),
+    index("invitations_email_idx").on(t.email),
+  ],
 );
 
 /** Per-business sequences for human-readable numbers such as sale #42. */
@@ -1134,6 +1175,9 @@ export const paidQuestions = pgTable("paid_questions", {
   day: date("day").primaryKey(),
   total: integer("total").notNull(),
 });
+
+/** Recordings turned into text, and briefings read aloud, each day for the whole app. Written only through app_count_voice. */
+export const voiceUse = pgTable("voice_use", { day: date("day").notNull(), work: text("work").notNull(), total: integer("total").notNull() }, (t) => [primaryKey({ columns: [t.day, t.work] })]);
 
 // ── Control plane: approvals, audit, idempotency, notifications ──────────────
 

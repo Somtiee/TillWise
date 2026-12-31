@@ -58,7 +58,7 @@ async function* use(s: Session, name: string, input: object, card: boolean | ((v
 async function* propose(s: Session, name: string, input: object, lead = ""): Step<Reply> {
   const outcome = (yield* use(s, name, input, false)) as Outcome;
   if (outcome.status !== "pending_approval") throw new Error(`${name} ran without being confirmed`);
-  yield { type: "approval", approval: { id: outcome.approvalId, summary: outcome.summary, level: outcome.level, preview: outcome.preview, requestedVia: "agent", requestedBy: "you", requestedByMe: true } };
+  yield { type: "approval", approval: { id: outcome.approvalId, summary: outcome.summary, level: outcome.level, preview: outcome.preview, requestedVia: "agent", requestedBy: "you", requestedByMe: true, canApprove: outcome.level === "confirm", canReject: true } };
   const wait = outcome.level === "owner" && s.ctx.role !== "owner" ? `It waits for the owner. ${outcome.reason}.` : "Nothing is recorded unless you confirm it below.";
   return records(`${lead ? `${lead} ` : ""}${wait}`);
 }

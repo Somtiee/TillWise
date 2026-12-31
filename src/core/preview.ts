@@ -5,7 +5,8 @@
  */
 import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { type Ctx, hasRole, type TxCtx } from "./context";
+import type { Ctx, TxCtx } from "./context";
+import { can } from "./permissions";
 import { formatQuantity, money, safeInteger } from "./money";
 
 export interface PreviewChange {
@@ -35,8 +36,8 @@ export interface Preview {
 }
 
 /** Leaves out what this person's role does not see elsewhere. */
-export function visiblePreview(ctx: Pick<Ctx, "role">, preview: Preview | null): Preview | null {
-  if (!preview || hasRole(ctx.role, "manager")) return preview;
+export function visiblePreview(ctx: Pick<Ctx, "role" | "permissions">, preview: Preview | null): Preview | null {
+  if (!preview || can(ctx, "see_finances")) return preview;
   const changes = preview.changes.filter((change) => !change.managers);
   return { ...preview, changes, ...(changes.length < preview.changes.length && { partial: true as const }) };
 }

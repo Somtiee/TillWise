@@ -1,7 +1,8 @@
 import { and, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { movementKindEnum, productCategories, productImages, products, purchases, saleReturns, sales, stockMovements, users } from "@/db/schema";
-import { dateInput, hasRole, resolveDate, today, type TxCtx } from "@/core/context";
+import { dateInput, resolveDate, today, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { amountInput, formatQuantity, lineTotal, parseAmount, parseQuantity, quantityInput, safeInteger, stockInput } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
@@ -71,7 +72,7 @@ function describe(ctx: TxCtx, { product, category, onHand: quantity, value, imag
     lowStock: quantity <= product.reorderLevelMilli,
     imageId,
     // What goods cost is between the owner and the managers.
-    ...(hasRole(ctx.role, "manager") && { cost: cash(ctx, product.costPriceMinor), value: cash(ctx, value) }),
+    ...(can(ctx, "see_finances") && { cost: cash(ctx, product.costPriceMinor), value: cash(ctx, value) }),
   };
 }
 
@@ -139,7 +140,7 @@ export const stockOverview = defineQuery({
       })
       .from(products);
     const { value, atPrice, ...counts } = row!;
-    return { ...counts, ...(hasRole(ctx.role, "manager") && { valueAtCost: cash(ctx, value), valueAtPrice: cash(ctx, atPrice) }) };
+    return { ...counts, ...(can(ctx, "see_finances") && { valueAtCost: cash(ctx, value), valueAtPrice: cash(ctx, atPrice) }) };
   },
 });
 
@@ -231,7 +232,7 @@ export const listStockMovements = defineQuery({
         purchaseId: movement.purchaseId,
         by: row.by ?? row.email,
         reversible: movement.kind === "damage" && !row.reversed,
-        ...(hasRole(ctx.role, "manager") && { value: cash(ctx, movementValue(movement)) }),
+        ...(can(ctx, "see_finances") && { value: cash(ctx, movementValue(movement)) }),
       })),
       total,
       page: input.page,

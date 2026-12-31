@@ -1,9 +1,10 @@
-import { and, between, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, between, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   accountBalances, approvals, auditEvents, customerBalances, expenseCategories, expenses, payments, products, saleItems, saleReturns, sales, stockMovements, supplierBalances, users,
 } from "@/db/schema";
-import { defineQuery } from "@/core/operations";
+import { defineQuery, mayDecide } from "@/core/operations";
+import { can } from "@/core/permissions";
 import { visiblePreview } from "@/core/preview";
 import { stockValue } from "./inventory";
 import { cash, limitInput, periodInput, sum } from "./shared";
@@ -176,12 +177,15 @@ export const listApprovals = defineQuery({
       .where(
         and(
           eq(approvals.status, input.status),
-          ctx.role === "owner" ? undefined : eq(approvals.requestedBy, ctx.userId),
+          ctx.role === "owner" ? undefined : or(eq(approvals.requestedBy, ctx.userId), can(ctx, "approve_requests") ? eq(approvals.level, "owner") : undefined),
         ),
       )
       .orderBy(desc(approvals.createdAt))
       .limit(input.limit);
-    return rows.map((row) => ({ ...row, preview: visiblePreview(ctx, row.preview) }));
+    return rows.map((row) => {
+      const request = { isRequester: row.requestedByMe, level: row.level };
+      return { ...row, preview: visiblePreview(ctx, row.preview), canApprove: mayDecide(ctx, request, "approve"), canReject: mayDecide(ctx, request, "reject") };
+    });
   },
 });
 

@@ -102,7 +102,7 @@ function sourcesOf(history: ModelMessage[]): string[] {
 type Pending = Extract<Outcome, { status: "pending_approval" }>;
 const approvalEvent = ({ approvalId, summary, level, preview }: Pending): TurnEvent => ({
   type: "approval",
-  approval: { id: approvalId, summary, level, preview, requestedVia: "agent", requestedBy: "you", requestedByMe: true },
+  approval: { id: approvalId, summary, level, preview, requestedVia: "agent", requestedBy: "you", requestedByMe: true, canApprove: level === "confirm", canReject: true },
 });
 
 /** Proposals already filed for a question that then failed. Asking again must show them, not file them twice. */

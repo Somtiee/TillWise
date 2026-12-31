@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { auditEvents, businesses, memberships, users } from "@/db/schema";
 import { withTenant } from "@/db/tenant";
 import type { Business, Role } from "@/core/context";
+import type { Permissions } from "@/core/permissions";
 import { addDefaults } from "./defaults";
 
 const businessFields = {
@@ -68,14 +69,14 @@ export async function createBusiness(userId: string, input: NewBusinessInput): P
   });
 }
 
-/** Businesses the user belongs to, oldest first. */
-export async function businessesOf(userId: string): Promise<{ business: Business; role: Role }[]> {
+/** Businesses the user belongs to now, oldest first. */
+export async function businessesOf(userId: string): Promise<{ business: Business; role: Role; permissions: Permissions }[]> {
   return withTenant({ businessId: null, userId }, (tx) =>
     tx
-      .select({ business: businessFields, role: memberships.role })
+      .select({ business: businessFields, role: memberships.role, permissions: memberships.permissions })
       .from(memberships)
       .innerJoin(businesses, eq(businesses.id, memberships.businessId))
-      .where(eq(memberships.userId, userId))
+      .where(and(eq(memberships.userId, userId), isNull(memberships.removedAt)))
       .orderBy(memberships.createdAt),
   );
 }

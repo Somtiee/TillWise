@@ -17,7 +17,11 @@ import { dayLabel } from "@/components/charts/format";
 import { hasRole, today } from "@/core/context";
 import type { Money } from "@/core/money";
 import { runQuery } from "@/core/operations";
+import { dailyBriefing } from "@/modules/briefing";
 import { businessSummary, dailyTotals, listApprovals } from "@/modules/insights";
+import { deepgramStatus } from "@/integrations/deepgram";
+import { voicePermission } from "@/agent/voice";
+import { BriefingPlayer } from "@/components/voice/briefing-player";
 import { listCustomers } from "@/modules/customers";
 import { listProducts } from "@/modules/inventory";
 import { listExpenses } from "@/modules/expenses";
@@ -54,7 +58,12 @@ export default async function OverviewPage() {
   const month = monthOf(undefined, now);
   const totals = (period: { from: string; to: string }) => runQuery(ctx, businessSummary, { from: period.from, to: period.to }) as Promise<Summary>;
 
-  const [summary, before, days, pending, lowStock, recent, owing, products, expenses] = await Promise.all([
+  const briefingPromise = runQuery(ctx, dailyBriefing, {}) as Promise<{ text: string; low: number; debts: number; bills: number | null; waiting: number; sales: { revenue: { display: string }; salesCount: number } | null }>;
+  const voiceOn = voicePermission(ctx.business) === "yes";
+  const deepgram = voiceOn ? await deepgramStatus() : null;
+  const briefingPlayable = voiceOn && deepgram?.state === "connected";
+  const [briefing, summary, before, days, pending, lowStock, recent, owing, products, expenses] = await Promise.all([
+    briefingPromise,
     isManager ? totals(month) : null,
     isManager ? totals(sameDaysBefore(month)) : null,
     isManager ? (runQuery(ctx, dailyTotals, { from: daysBefore(now, 89), to: now }) as Promise<(Day & { revenue: Money })[]>) : null,
@@ -84,6 +93,14 @@ export default async function OverviewPage() {
           <OpenEntry entry={{ kind: "expense" }}>Add expense</OpenEntry>
         </span>
       </PageHeader>
+
+      <section className="mb-5 rounded-card border border-line bg-surface p-5 shadow-card">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h2 className="display text-xl">Daily briefing</h2>
+          <BriefingPlayer canPlay={briefingPlayable} />
+        </div>
+        <p className="mt-2 text-pretty">{briefing.text}</p>
+      </section>
 
       <GettingStarted status={checklist} />
 

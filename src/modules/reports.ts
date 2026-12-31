@@ -6,7 +6,8 @@ import { createHash } from "node:crypto";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { reports, sales, users } from "@/db/schema";
-import { type Ctx, dateInput, hasRole, type TxCtx } from "@/core/context";
+import { type Ctx, dateInput, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { money } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
@@ -48,9 +49,9 @@ const requestInput = z.object({
 
 const STAFF_KINDS = REPORT_KINDS.filter((kind) => reportSpec(kind).staff);
 function requireKind(ctx: Ctx, kind: string) {
-  if (!hasRole(ctx.role, "manager") && !(STAFF_KINDS as string[]).includes(kind)) throw new AppError("forbidden", "This report needs the manager role");
+  if (!can(ctx, "see_finances") && !(STAFF_KINDS as string[]).includes(kind)) throw new AppError("forbidden", "You need permission to see finances for this report. The owner can give it to a manager or staff");
 }
-const visible = (ctx: Ctx) => (hasRole(ctx.role, "manager") ? undefined : inArray(reports.kind, STAFF_KINDS));
+const visible = (ctx: Ctx) => (can(ctx, "see_finances") ? undefined : inArray(reports.kind, STAFF_KINDS));
 
 interface Request { params: ReportParams; options: ReportOptions }
 /** The same words in the same order whoever asks, so that asking twice for one thing is recognised as one thing. */

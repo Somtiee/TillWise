@@ -18,6 +18,9 @@ export interface ApprovalItem {
   requestedByMe: boolean;
   /** What saying yes would do. Older requests have none. */
   preview?: Preview | null;
+  /** The server's answer, so screens never guess from a role alone. Older items don't carry it. */
+  canApprove?: boolean;
+  canReject?: boolean;
 }
 
 /** The person who asked the copilot for it confirms or cancels their own request. Anyone else approves or rejects it. */
@@ -80,8 +83,8 @@ export function ApprovalSlips({ items, isOwner, onDecided }: { items: ApprovalIt
     <ul className="space-y-3 empty:hidden">
       <AnimatePresence initial={false}>
         {items.filter((item) => !gone[item.id]).map((item) => {
-          const canApprove = isOwner || (item.requestedByMe && item.level === "confirm");
-          const canReject = isOwner || item.requestedByMe;
+          const canApprove = item.canApprove ?? (isOwner || (item.requestedByMe && item.level === "confirm"));
+          const canReject = item.canReject ?? (isOwner || item.requestedByMe);
           return (
             <motion.li
               key={item.id}

@@ -14,6 +14,9 @@ import { runQuery } from "@/core/operations";
 import { mayIndex, SEARCH_TERMS } from "@/documents/search-terms";
 import { type ConnectorStatus, connectorStatus } from "@/integrations/gateway";
 import { pineconeStatus } from "@/integrations/pinecone";
+import { deepgramStatus } from "@/integrations/deepgram";
+import { voicePermission } from "@/agent/voice";
+import { VoiceSwitch } from "@/components/voice/voice-switch";
 import { connectionHistory } from "@/modules/connections";
 import { documentSearchStatus } from "@/modules/document-index";
 import { storageStatus } from "@/storage";
@@ -57,9 +60,10 @@ function Setup({ status, steps, children }: { status: ConnectorStatus; steps: Re
 export default async function ConnectionsPage() {
   const ctx = await pageCtx();
   const isOwner = ctx.role === "owner";
-  const [box, pinecone, history, search] = await Promise.all([
+  const [box, pinecone, deepgram, history, search] = await Promise.all([
     connectorStatus(["box"], "Box"),
     pineconeStatus(),
+    deepgramStatus(),
     hasRole(ctx.role, "manager") ? (runQuery(ctx, connectionHistory, {}) as Promise<{ activity: Activity[]; files: { inBox: number; elsewhere: number } }>) : null,
     runQuery(ctx, documentSearchStatus, {}) as Promise<{ on: boolean; allowed: boolean; counts: { indexed: number; waiting: number; processing: number; failed: number } }>,
   ]);
@@ -126,6 +130,19 @@ export default async function ConnectionsPage() {
               </Setup>
             )}
             {isOwner && pinecone.manageUrl && pinecone.state !== "available" && <ButtonLink href={pinecone.manageUrl} target="_blank" rel="noreferrer" size="sm">Manage it on Fly.io</ButtonLink>}
+          </div>
+        </Card>
+      </div>
+      <div className="grid items-start gap-4 pt-4 @3xl:grid-cols-2">
+        <Card title="Deepgram" order={3} action={<Chip tone={deepgram.state === "connected" ? (voicePermission(ctx.business) === "yes" ? "ok" : "neutral") : STATE[deepgram.state].tone} icon={deepgram.state === "connected" && voicePermission(ctx.business) === "yes" ? "check" : undefined}>{deepgram.state === "connected" ? (voicePermission(ctx.business) === "yes" ? "Connected" : "Connected, voice is off for this business") : STATE[deepgram.state].label}</Chip>}>
+          <div className="space-y-4">
+            <p className="text-pretty text-muted">Turns speech into text, and reads the daily briefing aloud.</p>
+            {deepgram.state !== "connected" && <p className="text-sm text-pretty text-muted">{deepgram.detail}</p>}
+            {deepgram.state === "connected" && <VoiceSwitch on={voicePermission(ctx.business) === "yes"} isOwner={isOwner} isDemo={ctx.business.isDemo} />}
+            {isOwner && deepgram.state === "available" && (
+              <Setup status={deepgram} steps={["Make a free Deepgram account. It needs no card and includes starter credit.", "Create an API key for TILLWISE there.", "Paste the key on the Fly.io page below, allow only this server to use it, and save."]} />
+            )}
+            {isOwner && deepgram.manageUrl && deepgram.state !== "available" && <ButtonLink href={deepgram.manageUrl} target="_blank" rel="noreferrer" size="sm">Manage it on Fly.io</ButtonLink>}
           </div>
         </Card>
       </div>

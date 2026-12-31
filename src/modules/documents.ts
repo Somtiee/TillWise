@@ -9,6 +9,7 @@ import {
   auditEvents, customers, documentCategories, documentChunks, documentExtractions, documentLinks, documents, expenses, products, purchaseOrders, purchases, quotations, sales, suppliers, users,
 } from "@/db/schema";
 import { dateInput, hasRole, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { defineCommand, defineQuery } from "@/core/operations";
 import { CATEGORY_KEYS, categoryName, LINK_TYPES, type LinkType, STAFF_CATEGORIES } from "@/documents/categories";
@@ -23,9 +24,14 @@ const categoryInput = z.enum(CATEGORY_KEYS);
 const referenceText = z.string().trim().max(80);
 const notesText = z.string().trim().max(2000);
 
-/** Staff see what they uploaded and the kinds of paper they work with. Costs, contracts and statements are for managers. */
+const seesAll = (ctx: TxCtx) => can(ctx, "see_finances") && can(ctx, "manage_suppliers");
+const maySupply = (ctx: TxCtx) => can(ctx, "manage_suppliers");
+/** Which records a document may be attached to by this person. */
+const mayLink = (ctx: TxCtx, type: LinkType) => type === "sale" || type === "product" || (type === "expense" ? can(ctx, "see_finances") : maySupply(ctx));
+
+/** Staff see what they uploaded and the kinds of paper they work with. Costs, contracts and statements are for managers who see both sides. */
 export const visible = (ctx: TxCtx) =>
-  hasRole(ctx.role, "manager") ? undefined : or(eq(documents.uploadedBy, ctx.userId), inArray(documents.kind, STAFF_CATEGORIES));
+  seesAll(ctx) ? undefined : or(eq(documents.uploadedBy, ctx.userId), inArray(documents.kind, STAFF_CATEGORIES));
 
 export async function loadDocument(ctx: TxCtx, id: string, lock = false): Promise<Document> {
   const found = ctx.tx.select().from(documents).where(and(eq(documents.id, id), visible(ctx)));
@@ -479,7 +485,7 @@ export const reviewDocument = defineCommand({
       .set({
         documentDate: document.documentDate ?? fields.invoiceDate?.value ?? null,
         reference: document.reference ?? fields.invoiceNumber?.value ?? null,
-        supplierId: document.supplierId ?? (hasRole(ctx.role, "manager") ? await onlyNamed(ctx, suppliers, fields.supplier?.value) : null),
+        supplierId: document.supplierId ?? (maySupply(ctx) ? await onlyNamed(ctx, suppliers, fields.supplier?.value) : null),
         customerId: document.customerId ?? (await onlyNamed(ctx, customers, fields.customer?.value)),
       })
       .where(eq(documents.id, documentId));
@@ -512,7 +518,7 @@ export const updateDocument = defineCommand({
   },
   async run(ctx, { documentId, category, ...input }) {
     const document = await loadDocument(ctx, documentId, true);
-    if (input.supplierId && !hasRole(ctx.role, "manager")) throw new AppError("forbidden", "Only a manager can attach a supplier");
+    if (input.supplierId && !maySupply(ctx)) throw new AppError("forbidden", "Only a manager can attach a supplier");
     const changes: Partial<Document> = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value === "" ? null : value]));
     if (changes.customerId) await requireOne(ctx, customers, changes.customerId, "Customer not found");
     if (changes.supplierId) await requireOne(ctx, suppliers, changes.supplierId, "Supplier not found");
@@ -521,7 +527,7 @@ export const updateDocument = defineCommand({
       if (!builtIn) await requireCategory(ctx, category);
       Object.assign(changes, builtIn ? { kind: category, categoryId: null } : { kind: "custom", categoryId: category });
       // Staff who recategorise a paper they did not upload could lose sight of it, or bring a private one into view.
-      if (!hasRole(ctx.role, "manager") && document.uploadedBy !== ctx.userId && !(STAFF_CATEGORIES as string[]).includes(category)) throw new AppError("forbidden", "Only a manager can move it to that category");
+      if (!seesAll(ctx) && document.uploadedBy !== ctx.userId && !(STAFF_CATEGORIES as string[]).includes(category)) throw new AppError("forbidden", "Only a manager can move it to that category");
     }
     const before = Object.fromEntries(Object.keys(changes).map((key) => [key, document[key as keyof Document]]));
     await ctx.tx.update(documents).set({ ...changes, updatedAt: new Date() }).where(eq(documents.id, documentId));
@@ -570,7 +576,7 @@ async function requireCategory(ctx: TxCtx, id: string) {
 }
 
 async function addLink(ctx: TxCtx, documentId: string, { type, id }: z.output<typeof linkInput>) {
-  if (!hasRole(ctx.role, "manager") && !["sale", "product"].includes(type)) throw new AppError("forbidden", "Only a manager can attach a document to that");
+  if (!mayLink(ctx, type)) throw new AppError("forbidden", "Only a manager can attach a document to that");
   const { field, table, missing } = LINKS[type];
   await requireOne(ctx, table, id, missing);
   const [added] = await ctx.tx
@@ -631,7 +637,7 @@ export const unlinkDocument = defineCommand({
     if (!link) throw new AppError("not_found", "It is not attached any more");
     const document = await loadDocument(ctx, link.documentId, true);
     const type = LINK_TYPES.find((name) => link[LINKS[name].field])!;
-    if (!hasRole(ctx.role, "manager") && !["sale", "product"].includes(type)) throw new AppError("forbidden", "Only a manager can detach that");
+    if (!mayLink(ctx, type)) throw new AppError("forbidden", "Only a manager can detach that");
     await ctx.tx.update(documentLinks).set({ removedAt: new Date(), removedBy: ctx.userId }).where(eq(documentLinks.id, link.id));
     if (document.status === "linked") await setStatus(ctx, document.id, await settledStatus(ctx, document.id));
     return { result: { documentId: document.id }, audit: audit(document, "unlinked", { type, id: link[LINKS[type].field] }) };
@@ -663,7 +669,7 @@ export const findRecords = defineQuery({
   minRole: "staff",
   copilot: false,
   async run(ctx, { type, search, customerId, supplierId }) {
-    if (!hasRole(ctx.role, "manager") && !["sale", "product"].includes(type)) throw new AppError("forbidden", "This needs the manager role");
+    if (!mayLink(ctx, type)) throw new AppError("forbidden", "This needs the manager role");
     const like = search ? contains(search) : null;
     const numbered = (column: SQL | typeof sales.number) => sql`${column}::text ilike ${like}`;
     const { tx } = ctx;

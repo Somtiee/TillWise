@@ -16,7 +16,7 @@ export function NavIcon({ name, className = "size-5" }: { name: (typeof NAV)[num
 
 export function NavList({ collapsed = false, onNavigate }: { collapsed?: boolean; onNavigate?: () => void }) {
   const path = usePathname();
-  const items = navFor(useUi().session.isManager);
+  const items = navFor(useUi().session.abilities);
   const active = items.findIndex((item) => isCurrent(item.href, path));
   return (
     <nav aria-label="Main">

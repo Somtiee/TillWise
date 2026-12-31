@@ -1,12 +1,13 @@
 import type { IconName } from "@/components/icons";
+import type { Ability } from "@/core/permissions";
 
-export const NAV: readonly { href: string; label: string; icon: IconName | "mark"; manager?: boolean }[] = [
+export const NAV: readonly { href: string; label: string; icon: IconName | "mark"; needs?: Ability }[] = [
   { href: "/", label: "Overview", icon: "overview" },
   { href: "/transactions", label: "Transactions", icon: "transactions" },
-  { href: "/finance", label: "Finance", icon: "coin", manager: true },
+  { href: "/finance", label: "Finance", icon: "coin", needs: "see_finances" },
   { href: "/inventory", label: "Inventory", icon: "inventory" },
   { href: "/customers", label: "Customers", icon: "customers" },
-  { href: "/suppliers", label: "Suppliers", icon: "suppliers", manager: true },
+  { href: "/suppliers", label: "Suppliers", icon: "suppliers", needs: "manage_suppliers" },
   { href: "/reminders", label: "Reminders", icon: "bell" },
   { href: "/documents", label: "Documents", icon: "documents" },
   { href: "/reports", label: "Reports", icon: "reports" },
@@ -14,8 +15,8 @@ export const NAV: readonly { href: string; label: string; icon: IconName | "mark
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
-/** Pages with money figures or supplier terms are left out of the menu for staff. The server refuses them as well. */
-export const navFor = (isManager: boolean) => NAV.filter((item) => isManager || !item.manager);
+/** Pages this person may not open are left out of the menu. The server refuses them as well. */
+export const navFor = (abilities: readonly Ability[]) => NAV.filter((item) => !item.needs || abilities.includes(item.needs));
 
 export const isCurrent = (href: string, path: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 

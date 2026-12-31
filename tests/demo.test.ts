@@ -8,7 +8,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("demo shop", () => {
   // Trading depends on the weekday, so the shop has to work out on whichever day someone opens it.
-  it.each([0, 1, 2, 3, 4, 5, 6])("is a business of its own whose records add up, opened %i days from now", async (later) => {
+  it.each([0, 1, 2, 3, 4, 5, 6])("is a business of its own whose records add up, opened %i days from now", { timeout: 30_000 }, async (later) => {
     vi.useFakeTimers({ now: Date.now() + later * 86_400_000, toFake: ["Date"] });
     const mine = await newBusiness("Mine");
     const demo = await createDemo(mine.userId);

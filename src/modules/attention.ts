@@ -5,7 +5,8 @@
 import { and, asc, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { customerCases, customers, purchaseOrders, quotations, suppliers } from "@/db/schema";
-import { hasRole, today } from "@/core/context";
+import { today } from "@/core/context";
+import { can } from "@/core/permissions";
 import { defineQuery } from "@/core/operations";
 import { openSales } from "./customers";
 import { addDays, cash, daysBetween } from "./shared";
@@ -58,7 +59,7 @@ export const needsAttention = defineQuery({
     for (const entry of cases) {
       items.push({ kind: "customer_case", title: `${entry.kind === "complaint" ? "Complaint" : "Enquiry"} from ${entry.name}`, note: entry.subject, href: `/customers/${entry.id}`, late: entry.kind === "complaint" });
     }
-    if (!hasRole(ctx.role, "manager")) return items;
+    if (!can(ctx, "manage_suppliers")) return items;
 
     for (const bill of await openBills(ctx)) {
       const late = daysBetween(bill.dueOn, now);

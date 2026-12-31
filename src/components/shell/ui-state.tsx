@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { type Ability, abilityFor } from "@/core/permissions";
 import type { LinkType } from "@/documents/categories";
 
 /** What a form about a product needs to know about it. */
@@ -68,6 +69,19 @@ export interface Session {
   isDemo: boolean;
   isOwner: boolean;
   isManager: boolean;
+  /** What the server lets this person do. Screens leave out the rest; the server refuses it in any case. */
+  abilities: readonly Ability[];
+}
+
+/** The command behind each kind of entry, so that a button nobody may use is never offered. */
+const COMMANDS: Partial<Record<Entry["kind"], string>> = {
+  sale: "record_sale", expense: "record_expense", supplier: "create_supplier", edit_supplier: "update_supplier", product: "create_product", payment: "record_customer_payment", sale_payment: "record_sale_payment",
+  pay_supplier: "pay_supplier", return: "return_sale", receive: "receive_stock", receive_order: "receive_stock", count: "adjust_stock", loss: "record_stock_loss", transfer: "transfer_money", account: "create_account",
+  quotation: "save_quotation", order: "create_purchase_order", supplier_invoice: "record_supplier_invoice",
+};
+export function offers(session: Pick<Session, "abilities">, entry: Entry): boolean {
+  const ability = abilityFor(entry.kind === "confirm" ? entry.command : COMMANDS[entry.kind] ?? "");
+  return !ability || session.abilities.includes(ability);
 }
 
 type Layer = "nav" | "actions" | "search" | "copilot" | null;

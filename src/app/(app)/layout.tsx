@@ -7,6 +7,7 @@ import type { LowStock } from "@/components/shell/notifications";
 import { parseTheme, SIDEBAR_COOKIE, THEME_COOKIE } from "@/components/shell/preferences";
 import { hasRole, today } from "@/core/context";
 import { runQuery } from "@/core/operations";
+import { abilitiesOf } from "@/core/permissions";
 import { needsAttention } from "@/modules/attention";
 import { listApprovals } from "@/modules/insights";
 import { listProducts } from "@/modules/inventory";
@@ -33,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         isDemo: ctx.business.isDemo,
         isOwner: ctx.role === "owner",
         isManager: hasRole(ctx.role, "manager"),
+        abilities: abilitiesOf(ctx),
       }}
       profile={{ ...profile, role: ctx.role }}
       current={{ id: ctx.business.id, name: ctx.business.name, role: ctx.role, isDemo: ctx.business.isDemo }}

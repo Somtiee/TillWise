@@ -1,7 +1,8 @@
 import { and, asc, between, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accountBalances, accounts, accountTransfers, expenses, payments } from "@/db/schema";
-import { type Ctx, dateInput, hasRole, resolveDate, type TxCtx } from "@/core/context";
+import { type Ctx, dateInput, resolveDate, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { amountInput, parseAmount } from "@/core/money";
 import { defineCommand, defineQuery } from "@/core/operations";
@@ -54,7 +55,7 @@ export const listAccounts = defineQuery({
       .orderBy(asc(accounts.kind), asc(accounts.createdAt), asc(accounts.name));
     const basic = rows.map(({ account }) => ({ id: account.id, name: account.name, kind: account.kind, closed: account.archivedAt !== null }));
     // Staff choose an account when they record something, but balances are for managers.
-    if (!hasRole(ctx.role, "manager")) return basic;
+    if (!can(ctx, "see_finances")) return basic;
 
     const from = input.from ?? "0001-01-01";
     const to = input.to ?? "9999-12-31";

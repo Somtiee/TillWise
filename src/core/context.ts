@@ -1,11 +1,10 @@
 import { z } from "zod";
 import type { Tx } from "@/db/client";
 import { AppError } from "./errors";
+import type { Permissions } from "./permissions";
+import type { Role } from "./roles";
 
-export const ROLES = ["staff", "manager", "owner"] as const;
-export type Role = (typeof ROLES)[number];
-
-export const hasRole = (role: Role, minimum: Role) => ROLES.indexOf(role) >= ROLES.indexOf(minimum);
+export { hasRole, type Role, ROLES } from "./roles";
 
 export interface Business {
   id: string;
@@ -29,6 +28,8 @@ export interface Ctx {
   business: Business;
   userId: string;
   role: Role;
+  /** What the owner changed for this member. Without it the role decides alone. See src/core/permissions.ts. */
+  permissions?: Permissions;
   /** "agent" means the copilot is acting on this user's behalf. */
   via: "user" | "agent";
   conversationId?: string;

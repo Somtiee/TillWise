@@ -10,7 +10,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Mark } from "@/components/brand";
 import { navFor } from "./nav";
 import { NavIcon } from "./sidebar";
-import { type Entry, useUi } from "./ui-state";
+import { type Entry, offers, useUi } from "./ui-state";
 
 interface Found {
   products: { id: string; name: string; onHand: string; unit: string }[];
@@ -18,13 +18,13 @@ interface Found {
 }
 const NOTHING: Found = { products: [], customers: [] };
 
-const ACTIONS: { entry: Entry; label: string; icon: IconName; manager?: boolean }[] = [
+const ACTIONS: { entry: Entry; label: string; icon: IconName }[] = [
   { entry: { kind: "sale" }, label: "Record a sale", icon: "transactions" },
   { entry: { kind: "expense" }, label: "Add an expense", icon: "out" },
-  { entry: { kind: "receive" }, label: "Receive stock", icon: "truck", manager: true },
-  { entry: { kind: "transfer" }, label: "Move money between accounts", icon: "switch", manager: true },
+  { entry: { kind: "receive" }, label: "Receive stock", icon: "truck" },
+  { entry: { kind: "transfer" }, label: "Move money between accounts", icon: "switch" },
   { entry: { kind: "customer" }, label: "Add a customer", icon: "customers" },
-  { entry: { kind: "product" }, label: "Add a product", icon: "inventory", manager: true },
+  { entry: { kind: "product" }, label: "Add a product", icon: "inventory" },
 ];
 
 function Item({ value, onSelect, children }: { value: string; onSelect: () => void; children: ReactNode }) {
@@ -151,7 +151,7 @@ export function CommandMenu() {
                 </Command.Group>
               )}
               <Command.Group heading="Do something" className={group}>
-                {ACTIONS.filter((action) => !action.manager || session.isManager).map((action) => (
+                {ACTIONS.filter((action) => offers(session, action.entry)).map((action) => (
                   <Item key={action.label} value={action.label} onSelect={() => { close(); openEntry(action.entry); }}>
                     <Icon name={action.icon} />
                     {action.label}
@@ -159,7 +159,7 @@ export function CommandMenu() {
                 ))}
               </Command.Group>
               <Command.Group heading="Go to" className={group}>
-                {[...navFor(session.isManager), { href: "/approvals", label: "Approvals", icon: "approvals" as const }].map((item) => (
+                {[...navFor(session.abilities), { href: "/approvals", label: "Approvals", icon: "approvals" as const }].map((item) => (
                   <Item key={item.href} value={item.label} onSelect={() => go(item.href)}>
                     <NavIcon name={item.icon} />
                     {item.label}

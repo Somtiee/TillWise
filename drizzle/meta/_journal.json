@@ -71,6 +71,13 @@
       "when": 1798558259908,
       "tag": "0009_box_and_search",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798639056123,
+      "tag": "0010_voice_and_team",
+      "breakpoints": true
     }
   ]
 }

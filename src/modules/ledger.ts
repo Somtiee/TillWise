@@ -7,7 +7,8 @@
 import { and, eq, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { accounts, accountTransfers, customers, expenseCategories, expenses, paymentAllocations, payments, purchases, saleReturns, sales, suppliers, users } from "@/db/schema";
-import { dateInput, hasRole, type TxCtx } from "@/core/context";
+import { dateInput, type TxCtx } from "@/core/context";
+import { can } from "@/core/permissions";
 import { AppError } from "@/core/errors";
 import { safeInteger } from "@/core/money";
 import { defineQuery } from "@/core/operations";
@@ -18,7 +19,7 @@ export type EntryType = (typeof ENTRY_TYPES)[number];
 
 /** What staff may see. Costs, expenses and suppliers are for managers and owners. */
 const STAFF_TYPES: readonly EntryType[] = ["sale", "payment", "return", "refund"];
-const visibleTypes = (ctx: TxCtx) => (hasRole(ctx.role, "manager") ? ENTRY_TYPES : STAFF_TYPES);
+const visibleTypes = (ctx: TxCtx) => (can(ctx, "see_finances") ? ENTRY_TYPES : STAFF_TYPES);
 
 const none = sql`null::uuid`;
 const noMethods = sql`'{}'::text[]`;
@@ -171,7 +172,7 @@ export const getTransaction = defineQuery({
   minRole: "staff",
   copilot: false,
   async run(ctx, { type, id }) {
-    if (!(visibleTypes(ctx) as readonly string[]).includes(type)) throw new AppError("forbidden", "This needs the manager role");
+    if (!(visibleTypes(ctx) as readonly string[]).includes(type)) throw new AppError("forbidden", "You need permission to see finances for this");
     const { tx } = ctx;
     const nobody = { email: users.email, name: users.name };
     const missing = () => new AppError("not_found", "Record not found");
@@ -294,7 +295,7 @@ export const getTransaction = defineQuery({
       flow: inward ? "in" : "out",
       voidCommand: type !== "refund" && (payment.customerId || payment.supplierId) ? "void_payment" : null,
       facts: [
-        { label: inward ? "Received into" : "Paid from", ...accountFact(row.account, hasRole(ctx.role, "manager")) },
+        { label: inward ? "Received into" : "Paid from", ...accountFact(row.account, can(ctx, "see_finances")) },
         { label: "Method", value: payment.method },
         payment.reference && { label: "Reference", value: payment.reference },
         payment.note && { label: "Note", value: payment.note },

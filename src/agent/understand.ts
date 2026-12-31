@@ -93,6 +93,44 @@ export function dayAhead(ctx: Ctx, text: string): string | null {
   return null;
 }
 
+
+/**
+ * Spoken numbers like "twelve thousand five hundred" to digits. Up to one million. Small values stay small.
+ * Unknown words break the run, so "twelve thousand customers in the market" still only returns 12000 for the figure.
+ */
+const WORDS: Record<string, { value: number; unit?: boolean }> = {
+  zero: { value: 0 }, one: { value: 1 }, two: { value: 2 }, three: { value: 3 }, four: { value: 4 }, five: { value: 5 }, six: { value: 6 }, seven: { value: 7 }, eight: { value: 8 }, nine: { value: 9 }, ten: { value: 10 },
+  eleven: { value: 11 }, twelve: { value: 12 }, thirteen: { value: 13 }, fourteen: { value: 14 }, fifteen: { value: 15 }, sixteen: { value: 16 }, seventeen: { value: 17 }, eighteen: { value: 18 }, nineteen: { value: 19 },
+  twenty: { value: 20 }, thirty: { value: 30 }, forty: { value: 40 }, fifty: { value: 50 }, sixty: { value: 60 }, seventy: { value: 70 }, eighty: { value: 80 }, ninety: { value: 90 },
+  hundred: { value: 100, unit: true }, thousand: { value: 1000, unit: true }, million: { value: 1_000_000, unit: true },
+};
+const CURRENCY = /^(?:naira|kobo|cedis?|shillings?|dollars?|bucks?|pounds?|euros?|rupees?)$/;
+
+export function numberInWords(text: string): string | null {
+  const words = text.toLowerCase().split(/[^a-z-]+/).filter(Boolean);
+  let current = 0, total = 0, matched = 0, lastUnit = Infinity;
+  for (const word of words) {
+    if (word === "and" && matched > 0) continue;
+    const entry = WORDS[word];
+    if (!entry) { if (matched && (CURRENCY.test(word) || word === "only")) break; if (matched) break; continue; }
+    if (entry.unit) {
+      if (entry.value >= 1000) {
+        total += (current || 1) * entry.value;
+        current = 0;
+      } else {
+        current = (current || 1) * entry.value;
+      }
+      lastUnit = entry.value;
+    } else {
+      if (entry.value >= lastUnit) { if (matched) break; }
+      current += entry.value;
+    }
+    matched++;
+  }
+  const value = total + current;
+  return matched && value > 0 ? String(value) : null;
+}
+
 const FIGURE = String.raw`(?:₦|ngn\s?|gh₵|ghs\s?|\$|£|€|₹)?\s?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,3})?\s?(k|m|thousand|million)?\b`;
 
 /** "5k" and "5,000" both become "5000". The digits are moved, never multiplied, so nothing is rounded. */
@@ -108,7 +146,10 @@ function plain(match: RegExpExecArray): string {
 
 export function amountIn(text: string, after = ""): string | null {
   const match = new RegExp(after + FIGURE, "i").exec(text);
-  return match && plain(match);
+  if (match) return plain(match);
+  // Spoken numbers: "twelve thousand naira", "five hundred" after a "for"/"of"/"at".
+  const narrowed = after ? new RegExp(`${after}([^.?!]{0,80})`, "i").exec(text)?.[1] ?? text : text;
+  return numberInWords(narrowed);
 }
 
 export const methodIn = (text: string) =>

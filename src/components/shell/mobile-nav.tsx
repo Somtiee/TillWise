@@ -110,6 +110,7 @@ export function QuickActions() {
     router.push(href);
   };
   const actions: { label: string; note: string; icon: IconName | "mark"; run: () => void }[] = [
+    { label: "Say what happened", note: "Speak, and the copilot drafts the entry", icon: "mic", run: () => { if (typeof window !== "undefined") sessionStorage.setItem("voice:open", "1"); go("/copilot"); } },
     { label: "Record a sale", note: "Stock and balances update with it", icon: "transactions", run: () => openEntry({ kind: "sale" }) },
     { label: "Add an expense", note: "Fuel, rent, salaries, supplies", icon: "out", run: () => openEntry({ kind: "expense" }) },
     ...(session.isManager ? [{ label: "Receive stock", note: "Goods that arrived, paid for or not", icon: "truck" as const, run: () => openEntry({ kind: "receive" }) }] : []),

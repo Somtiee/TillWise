@@ -17,6 +17,8 @@ import { AppError } from "@/core/errors";
 export interface Identity {
   workosUserId: string;
   email: string;
+  /** The provider has checked that this person really receives mail at this address. */
+  emailVerified?: boolean;
   name?: string;
 }
 
@@ -42,7 +44,7 @@ export async function getIdentity(): Promise<Identity | null> {
   if (inDevMode()) {
     const email = process.env.DEV_USER_EMAIL;
     if (!email) return null;
-    return { workosUserId: `dev:${email}`, email, name: "Demo Owner" };
+    return { workosUserId: `dev:${email}`, email, emailVerified: true, name: "Demo Owner" };
   }
   if (!workosConfigured()) return null;
   // Short-circuit for unauthenticated visitors: skip withAuth (which can try to mutate cookies in
@@ -62,15 +64,15 @@ export async function getIdentity(): Promise<Identity | null> {
   if (!session.user) return null;
   const user = session.user;
   const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || undefined;
-  return { workosUserId: user.id, email: user.email, name };
+  return { workosUserId: user.id, email: user.email, emailVerified: user.emailVerified, name };
 }
 
 /** URL to send the browser to for sign-in. Returns null when nothing is configured. */
-export async function signInUrl(returnTo?: string): Promise<string | null> {
+export async function signInUrl(returnTo?: string, options: { invitationToken?: string } = {}): Promise<string | null> {
   if (inDevMode()) return returnTo ?? "/";
   if (!workosConfigured()) return null;
   const { getSignInUrl } = await import("@workos-inc/authkit-nextjs");
-  return getSignInUrl({ returnTo });
+  return getSignInUrl({ returnTo, ...(options.invitationToken && { invitationToken: options.invitationToken }) });
 }
 
 /**

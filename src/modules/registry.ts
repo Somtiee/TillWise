@@ -25,8 +25,11 @@ import * as reminders from "./reminders";
 import * as reports from "./reports";
 import * as returns from "./returns";
 import * as sales from "./sales";
+import * as briefing from "./briefing";
 import * as suppliers from "./suppliers";
+import * as voice from "./voice";
 import * as taxes from "./taxes";
+import * as team from "./team";
 import * as timeline from "./timeline";
 
 /** Order is part of the copilot's cached prompt prefix: append, don't reorder. */
@@ -167,6 +170,15 @@ export const operations: readonly Operation[] = [
   indexing.documentSearchStatus,
   connections.connectionHistory,
   connections.relocateDocument,
+  voice.setVoice,
+  briefing.dailyBriefing,
+  team.teamMembers,
+  team.teamActivity,
+  team.beginInvitation,
+  team.finishInvitation,
+  team.cancelInvitation,
+  team.changeMember,
+  team.removeMember,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

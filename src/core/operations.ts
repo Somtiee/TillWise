@@ -10,6 +10,7 @@ import { approvals, auditEvents, commandExecutions, notifications } from "@/db/s
 import { withTenant } from "@/db/tenant";
 import { type Ctx, hasRole, type Role, type TxCtx } from "./context";
 import { AppError } from "./errors";
+import { ABILITIES, abilityFor, can } from "./permissions";
 import { buildPreview, type Preview, visiblePreview } from "./preview";
 
 type Schema = z.ZodObject;
@@ -86,14 +87,27 @@ export function approvalLevel(
   return "none";
 }
 
+/**
+ * Who may say yes or no to a request. The owner always. The person who asked, when it only waits for their own yes, or to
+ * take it back. And someone the owner trusts to approve, but never for a request of their own.
+ */
+export function mayDecide(ctx: Pick<Ctx, "role" | "permissions">, request: { isRequester: boolean; level: "confirm" | "owner" }, decision: "approve" | "reject"): boolean {
+  if (ctx.role === "owner") return true;
+  if (request.isRequester) return request.level === "confirm" || decision === "reject";
+  return request.level === "owner" && can(ctx, "approve_requests");
+}
+
 function parse<S extends Schema>(schema: S, input: unknown): z.output<S> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new AppError("invalid", z.prettifyError(parsed.error));
   return parsed.data;
 }
 
-function requireRole(ctx: Ctx, minimum: Role) {
-  if (!hasRole(ctx.role, minimum)) throw new AppError("forbidden", `This needs the ${minimum} role`);
+/** The role first, then what the owner allows this person. The same check for a screen, the API and the copilot. */
+function requireAccess(ctx: Ctx, operation: Operation) {
+  if (!hasRole(ctx.role, operation.minRole)) throw new AppError("forbidden", `This needs the ${operation.minRole} role`);
+  const ability = abilityFor(operation.name);
+  if (ability && !can(ctx, ability)) throw new AppError("forbidden", `The owner has not given you this permission: ${ABILITIES[ability].label.toLowerCase()}`);
 }
 
 const underway = new Set<Promise<void>>();
@@ -125,7 +139,7 @@ export async function writeAudit(ctx: TxCtx, entry: AuditEntry) {
 }
 
 export async function runQuery(ctx: Ctx, query: Query, rawInput: unknown): Promise<unknown> {
-  requireRole(ctx, query.minRole);
+  requireAccess(ctx, query);
   const input = parse(query.input, rawInput);
   const gathered = await query.gather?.(ctx, input);
   return withTenant(scopeOf(ctx), (tx) => query.run({ ...ctx, tx }, input, gathered));
@@ -141,7 +155,7 @@ export async function submitCommand(
   rawInput: unknown,
   idempotencyKey: string,
 ): Promise<Outcome> {
-  requireRole(ctx, command.minRole);
+  requireAccess(ctx, command);
   const requested = parse(command.input, rawInput);
   const fingerprint = createHash("sha256")
     .update(JSON.stringify([command.name, ctx.userId, requested]))
@@ -240,13 +254,12 @@ export async function decideApproval(
     if (approval.status !== "pending") throw new AppError("conflict", `Already ${approval.status}`);
 
     const isRequester = approval.requestedBy === ctx.userId;
-    const mayDecide = ctx.role === "owner" || (isRequester && (approval.level === "confirm" || decision === "reject"));
-    if (!mayDecide) throw new AppError("forbidden", "This needs the owner's approval");
+    if (!mayDecide(ctx, { isRequester, level: approval.level }, decision)) throw new AppError("forbidden", "This needs the owner's approval");
 
     let result: Json | undefined;
     if (decision === "approve") {
       const command = findCommand(approval.command);
-      requireRole(ctx, command.minRole);
+      requireAccess(ctx, command);
       const input = parse(command.input, approval.input);
       const executed = await command.run(txCtx, input);
       result = executed.result;

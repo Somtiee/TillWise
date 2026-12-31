@@ -93,3 +93,13 @@ The flows covered by `tests/auth.test.ts` and the manual checks that back them:
 | Session persistence | WorkOS session cookie survives restart; `middleware.ts` refreshes it before expiry |
 | Logout | `POST /api/auth/signout` → cookie cleared → `/welcome` |
 | Account recovery | WorkOS handles email verification and password reset from its hosted UI; see WorkOS docs |
+
+## Team invitations
+
+Owners invite managers and staff from Settings → Team. The flow writes a `sending` row in `invitations`, calls WorkOS User Management (`sendInvitation`, into the business's WorkOS organization, which is created lazily by `ensureOrganization` using `getOrganizationByExternalId(business.id)`), and finishes the row to `sent` with the WorkOS invitation id, or to `failed` with the error. An invitation whose status is still `sending` or `sent` to the same address blocks a second one, and a resend first revokes the earlier WorkOS record.
+
+When WorkOS AuthKit redirects the invited person back to TILLWISE, their sign-in lands on `/invitations` where open invitations for their verified address are shown (`app_invitations_for(user)` is the one way to fetch them, and keys on the email WorkOS verified, never on one typed into TILLWISE). Accepting the invitation calls `acceptInvitation` on WorkOS and then creates the membership (the policy on `memberships` rejects any insert whose role is `owner` after the business already has one, so a dashboard-side mistake cannot escalate). Decline writes `declined` and revokes the WorkOS record.
+
+Removing a member is a soft delete (`removed_at`). The RLS policy for `memberships` and `businesses` excludes removed rows from what the signed-in person sees, so a later invite can go through without conflict. What the member recorded stays, so the activity log still names them.
+
+Server-side checks run on every query and command: `requireAccess` reads `operations.ts`'s operation name, looks up the ability in `src/core/permissions.ts`, and refuses anything the role or the per-member permission does not cover. Hiding a button is only cosmetic.
