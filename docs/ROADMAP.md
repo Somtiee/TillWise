@@ -27,31 +27,20 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests. A product import passed on the live site on 2026-12-28; the other kinds were tested locally |
 | Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database. Monthly report, invoice, statement, order and ZIP made on the live site on 2026-12-28 |
 | Public page | Live. Illustrations are labelled sample data |
-| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. Connectors attached so far: Gemini (2026-12-29), Box and Pinecone (2026-12-30), Deepgram (2026-12-31). Restart after idling not tested |
+| Fly.io Sprite deployment | Working. App, agent, scheduled work and Postgres run on one Sprite with a public URL. Starting again after sleep, a stop and a cold stop was tried on 2026-12-31, and a lost service definition was fixed. See [DEPLOYMENT.md](DEPLOYMENT.md) |
+| Scheduled checks, by a Sprite automation | Working. Rounds ran on the live Sprite on 2026-12-31, one from a cold stop. They send nothing to anyone |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
 | Box: folders, upload, versions, download, checks, moving files in | Working. On 2026-12-29 files uploaded on the live site were found in Box unchanged and downloaded again, in the demo shop. Missing files and refused permissions were tried against a stand-in only. See [DOCUMENTS.md](DOCUMENTS.md) |
 | Pinecone: indexing and search by meaning | Working. On 2026-12-29 nine demo documents were indexed on the live site and found by meaning, and Gemini answered three questions from them, naming the document. Off for a real business until its owner agrees |
 | Search inside documents by number and words, with the passage and page | Working on real files, covered by tests. Checked on the live site on 2026-12-29, in the demo shop: a search showed the passage and page, and Gemini answered a question from an invoice, naming the file and page |
-| Deepgram | Working on the live site. The demo shop made 5 successful recorder transcriptions and 3 spoken briefings on 2026-12-31 (last transcription at 14:46:29 UTC, last read-aloud at 14:45:41 UTC). Four earlier attempts had failed because a 250 ms timeslice built a webm Deepgram refused as corrupt; recording in one container fixed it |
+| Deepgram | Working on the live site: the owner used the recorder and the read-aloud on 2026-12-31, and the log shows both succeeding. Four earlier recordings were refused as corrupt; recording in one piece instead of 250 ms slices ended that |
+| WorkOS team invitations | Built and tested against a stand-in only. No real invitation has been sent. The link in the email needs the "Initiate login URI" set in the WorkOS dashboard, see [AUTH.md](AUTH.md) |
 
-## Next: prove the Sprite (biggest risk, do this first)
+## Left for later
 
-1. ~~Create the Sprite~~, add the ~~Gemini, Box, Pinecone~~ and Deepgram connectors, with access limited to that Sprite's name or label.
-2. ~~Install Postgres and the app on it~~, then run `pnpm connectors:check`. It lists the connectors the Sprite can use and asks each
-   connected model provider for its list of models, which is free.
-3. ~~Have one real copilot conversation.~~
+Nothing here is promised in the submission.
 
-## Then, in order
-
-| Step | Outcome | Prize |
-|---|---|---|
-| 02 WorkOS and deployment | ~~Google sign-in~~, ~~create a business~~, invite the team, public URL | WorkOS |
-| 03 Copilot | ~~Tools, evidence, previews, saved chats, test mode~~. A real conversation with Gemini on the Sprite. Left: business memory | Main prize |
-| 04 Document vault | ~~Vault, text extraction, imports~~. ~~Search and answers that cite the file and page~~. ~~Box and Pinecone~~. Left: read pictures | Box, Pinecone |
-| 05 Voice | Record a voice note, transcribe with Deepgram, send to the copilot | Deepgram |
-| 06 Business engine | ~~Products, stock, sales, returns, expenses, accounts, finance, ledger, export~~ | |
-| 07 Suppliers | ~~Deliveries, payments, what is owed, quotation comparison, purchase orders~~ | |
-| 08 Reports and briefings | ~~Report centre and papers~~. Left: scheduled morning briefing | Box |
-| 09 Submission | Demo data, video, description, final security review | |
-
-If time runs short, cut from 07 and 08 first. Steps 02 to 05 are the demo.
+- Reading pictures and scans.
+- A choice of time for each business's checks, and messages outside the app when an owner asks for them.
+- A memory of what the owner has told the operations manager, beyond the records and saved conversations.
+- A real team invitation, end to end.

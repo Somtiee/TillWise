@@ -6,6 +6,8 @@ workspace, with a copilot that works from the same records you do. Built for Fly
 - [Architecture](docs/ARCHITECTURE.md): how it fits together, data model, tools, security rules
 - [Operations manager](docs/COPILOT.md): how it answers, test mode, switching a model on
 - [Accounting](docs/ACCOUNTING.md): what every figure means and how stock is costed
+- [Deployment](docs/DEPLOYMENT.md): the Sprite, connectors, schedule, logs, sleep and wake
+- [Box connector evidence](docs/INTEGRATION-REPORT.md) and [QA report](docs/QA.md)
 - [Roadmap and integration status](docs/ROADMAP.md): what works, what is untested, what is next
 
 ## Run it locally

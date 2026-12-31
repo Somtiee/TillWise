@@ -41,6 +41,7 @@ Postgres later without code changes.
 | `src/core` | Money, context, errors, and the operations engine |
 | `src/modules` | Business logic, one file per area, collected in `registry.ts`. What each figure means: [ACCOUNTING.md](ACCOUNTING.md) |
 | `src/agent` | Copilot: prompt, tools, turn loop, figure check |
+| `src/background` | Scheduled checks. They read as the owner and may change no business record |
 | `src/integrations` | Partner services, through the connector gateway |
 | `src/documents`, `src/storage` | Checking, reading and keeping files. See [DOCUMENTS.md](DOCUMENTS.md) |
 | `src/imports` | Spreadsheets into records: column guesses and row checks |
@@ -169,4 +170,4 @@ How it works, its states and how to switch a model on: [COPILOT.md](COPILOT.md).
 | Box | Original files: [DOCUMENTS.md](DOCUMENTS.md) | `Box` connector (OAuth, one Box account for the whole app). Upload limit 50 MiB, download 64 MiB. It cannot delete or share files, and it is **not** limited to a folder, so TILLWISE must check a document belongs to the business before using its Box id |
 | Pinecone | Vector per passage, one namespace per business: [DOCUMENTS.md](DOCUMENTS.md) | `Pinecone` connector (API key). Covers vectors, documents and hosted embeddings, so no second embedding provider. Needs `X-Pinecone-Api-Version: 2026-10`. Indexes can be made through it, not deleted |
 | WorkOS | Google sign-in, organisations | AuthKit SDK in the web app. Organisation maps to `businesses.workos_organization_id`. TILLWISE keeps its own roles |
-| Sprites automations | Morning briefing, low-stock and overdue checks | Cron on the Sprite runs a script |
+| Sprites automations | Daily summary, low stock, overdue balances, supplier bills, documents, monthly report | Wakes the Sprite twice a day and runs `pnpm background:run`: [DEPLOYMENT.md](DEPLOYMENT.md) |
