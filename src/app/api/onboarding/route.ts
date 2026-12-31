@@ -31,7 +31,8 @@ const Schema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const { userId } = await requireIdentity();
-    if ((await businessesOf(userId)).length > 0) {
+    // A demo shop is not a business of their own: someone who looked around first can still set theirs up.
+    if ((await businessesOf(userId)).some(({ business }) => !business.isDemo)) {
       throw new AppError("conflict", "You already have a business set up.");
     }
     const body = await request.json().catch(() => null);

@@ -74,6 +74,15 @@ export function WorkspaceSwitcher({ current, workspaces, collapsed = false }: { 
           {workspace.id === current.id && <Icon name="check" className="size-4 text-brand" />}
         </MenuItem>
       ))}
+      {workspaces.every((workspace) => workspace.isDemo) && (
+        <>
+          <MenuLine />
+          <MenuItem onSelect={() => router.push("/onboarding")}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand"><Icon name="plus" className="size-4" /></span>
+            <span className="min-w-0"><span className="block font-medium">Set up your own business</span><span className="block text-sm text-muted">Takes about a minute</span></span>
+          </MenuItem>
+        </>
+      )}
       {!workspaces.some((workspace) => workspace.isDemo) && (
         <>
           <MenuLine />

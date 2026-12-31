@@ -190,7 +190,7 @@ function NameStep({ draft, update, email }: { draft: Draft; update: (p: Partial<
           onChange={(event) => update({ name: event.target.value })}
           autoFocus
           maxLength={80}
-          placeholder="e.g. Kora Provisions"
+          placeholder="e.g. Oakline Stores"
           className="h-12 w-full rounded-control border border-line-strong/60 bg-surface px-4 text-lg transition-[border-color,box-shadow] focus:border-brand focus:shadow-[0_0_0_3px_var(--brand-soft)] focus:outline-none user-invalid:border-danger"
         />
       </label>

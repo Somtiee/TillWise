@@ -52,8 +52,16 @@ made faster. No test was removed or loosened.
 6. The agreement to use voice did not say that supplier names are sent. It does now, and each owner is asked again.
 7. Failed database queries wrote their values to the server log. They are cut off now.
 
+8. Asked who owes money, Gemini added up one customer's late bills by itself. The figure check flagged the sum on screen, as it
+   should. The lookup now gives each customer's and supplier's own totals; the same question then came back with no flag.
+9. The recorder's bars hardly moved for a normal voice.
+10. A new visitor could open the demo shop only after setting up a business. Onboarding now offers it first, and someone who
+    took the demo can still set up their own business afterwards.
+
 ## Known and open
 
+- Demo first, then a business of one's own, was tried in a browser locally. On the live site it needs a Google account that has never
+  signed in.
 - Team invitations are tested against a stand-in. No real invitation email has been sent, because nobody asked for one.
 - Pictures and scans are stored but not read. Their details are typed in.
 - A model on a free plan is sometimes busy. TILLWISE then answers from the records by itself and says so.
