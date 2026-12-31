@@ -5,7 +5,7 @@ with the development sign-in.
 
 | What | Where | Run | Passed |
 |---|---|---|---|
-| Automated tests, against a real Postgres | Local | 325 | 325 |
+| Automated tests, against a real Postgres | Local | 328 | 328 |
 | Every page at 1440, 1024, 768 and 390 pixels: loads, no error, no sideways scroll | Live | 108 | 108 |
 | Buying: quotations, comparison, order, approval, part delivery, invoice, payment | Live | 26 | 26 |
 | Spreadsheet import | Live | 9 | 9 |
@@ -57,6 +57,13 @@ made faster. No test was removed or loosened.
 9. The recorder's bars hardly moved for a normal voice.
 10. A new visitor could open the demo shop only after setting up a business. Onboarding now offers it first, and someone who
     took the demo can still set up their own business afterwards.
+11. Opening a fresh demo shop could leave papers out. It stores three files at once, all three tried to make the same new Box folder, and Box
+    said the name was taken before its list showed the folder. Seen on the live site: two of four papers were missing, so a search
+    found nothing. Files that arrive together now share one request, and an unclear answer is asked about again. Two fresh shops
+    opened on the live site afterwards had every paper stored and indexed, and opened in about six seconds.
+12. One short failure of the Pinecone gateway (502) left a document out of the search by meaning until the next round. It is now tried a
+    second time.
+13. The boxes beside a person's abilities had different sizes.
 
 ## Known and open
 

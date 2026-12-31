@@ -10,6 +10,7 @@ Copy from here. Entries close at midnight Pacific time on Friday 1 January 2027,
 | Live app | https://tillwise-caph4.sprites.app |
 | Code | https://github.com/Somtiee/TillWise |
 | Demo video | `tillwise-demo.mp4`, 2 minutes 4 seconds, with captions. Add the address of the post that carries it |
+| Tutorial | `tillwise-tutorial.mp4`, the whole app from sign-in to monthly report. Add its YouTube address |
 
 ## One or two sentences
 

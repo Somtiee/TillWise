@@ -48,7 +48,7 @@ export function Invite({ disabled = false }: { disabled?: boolean }) {
             return (
               <li key={ability}>
                 <label className="flex min-h-11 cursor-pointer items-start gap-3">
-                  <input type="checkbox" checked={checked} onChange={(event) => setPermissions((current) => ({ ...current, [ability]: event.target.checked }))} className="mt-1 size-5 accent-brand" />
+                  <input type="checkbox" checked={checked} onChange={(event) => setPermissions((current) => ({ ...current, [ability]: event.target.checked }))} className="mt-1 size-5 shrink-0 accent-brand" />
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold">{ABILITIES[ability].label}</span>
                     <span className="block text-xs text-muted">{ABILITIES[ability].note}</span>
