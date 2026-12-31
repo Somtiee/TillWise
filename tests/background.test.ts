@@ -10,7 +10,7 @@ import { runChecks, runEveryBusiness } from "@/background/run";
 import { periodOf, WORK } from "@/background/work";
 import { type Ctx, today } from "@/core/context";
 import { uploadDocument } from "@/documents/upload";
-import { claimTask, settleTask, TASK_NAMES } from "@/modules/background";
+import { businessesToCheck, claimTask, settleTask, TASK_NAMES } from "@/modules/background";
 import { addMember, everything, execute, newBusiness, newProduct, query, submit } from "./helpers";
 
 beforeAll(() => {
@@ -127,9 +127,12 @@ describe("scheduled checks", () => {
     await execute(off, "set_background_work", { on: false });
     await expect(submit(await addMember(on, "manager"), "set_background_work", { on: false })).rejects.toThrow("owner");
     const quiet = vi.spyOn(console, "info").mockImplementation(() => {});
-    const totals = await runEveryBusiness();
+    // The other test files use the same database at this moment, so only these two are run.
+    const listed = (await businessesToCheck()).filter(({ businessId }) => [on.business.id, off.business.id].includes(businessId));
+    expect(listed).toEqual([{ businessId: on.business.id, ownerId: on.userId }]);
+    const totals = await runEveryBusiness(async () => [...listed, { businessId: off.business.id, ownerId: off.userId }]);
     quiet.mockRestore();
-    expect(totals.failed).toBe(0);
+    expect(totals).toMatchObject({ businesses: 1, failed: 0 });
     expect((await runsOf(on)).runs).toHaveLength(TASK_NAMES.length);
     expect((await runsOf(off)).runs).toEqual([]);
   }, 120_000);

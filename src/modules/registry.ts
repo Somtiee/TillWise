@@ -182,6 +182,7 @@ export const operations: readonly Operation[] = [
   team.removeMember,
   background.backgroundWork,
   background.setBackgroundWork,
+  team.leaveDemo,
 ];
 
 const byName = new Map(operations.map((operation) => [operation.name, operation]));

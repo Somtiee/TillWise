@@ -22,6 +22,7 @@ import { type Profile, ProfileMenu } from "./profile-menu";
 import { Sidebar } from "./sidebar";
 import { ThemeProvider, useTheme } from "./theme";
 import { type Session, UiProvider, useUi } from "./ui-state";
+import { ResetDemo } from "./reset-demo";
 import { type Workspace, WorkspaceSwitcher } from "./workspace-switcher";
 
 interface ShellProps {
@@ -107,10 +108,10 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, att
           </div>
         </header>
         {session.isDemo && (
-          <p className="flex items-center justify-center gap-2 bg-warn-soft px-4 py-2 text-center text-sm text-warn print:hidden">
-            <Icon name="alert" className="size-4" />
-            <span><strong className="font-semibold">Demo shop.</strong> Everything here is invented. Nothing you do reaches your own business.</span>
-          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warn-soft px-4 py-2 text-center text-sm text-warn print:hidden">
+            <p className="flex items-center gap-2"><Icon name="alert" className="size-4 shrink-0" /><span><strong className="font-semibold">Demo shop.</strong> Everything here is invented. Nothing you do reaches your own business.</span></p>
+            {session.isOwner && <ResetDemo />}
+          </div>
         )}
         <main
           id="main"

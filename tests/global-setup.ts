@@ -14,4 +14,9 @@ export default async function setup(project: TestProject) {
   await client.query(`drop database if exists ${pg.escapeIdentifier(name)} with (force)`);
   await client.end();
   await setupDatabase(TEST_ADMIN_DATABASE_URL!, DATABASE_URL!);
+  // Thrown away on every run, so it need not wait for the disk at each commit. What a transaction can see is the same.
+  const made = new pg.Client({ connectionString: TEST_ADMIN_DATABASE_URL });
+  await made.connect();
+  await made.query(`alter database ${pg.escapeIdentifier(name)} set synchronous_commit = off`);
+  await made.end();
 }

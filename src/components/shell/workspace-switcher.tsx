@@ -77,7 +77,7 @@ export function WorkspaceSwitcher({ current, workspaces, collapsed = false }: { 
       {!workspaces.some((workspace) => workspace.isDemo) && (
         <>
           <MenuLine />
-          <MenuItem onSelect={() => { toast("Setting up a demo shop", { description: "Ten weeks of invented trading. This takes a few seconds." }); move(openDemo); }}>
+          <MenuItem onSelect={() => { toast("Setting up a demo shop", { description: "Ten weeks of invented trading. This takes a few seconds." }); move(() => openDemo()); }}>
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warn-soft text-warn"><Icon name="box" className="size-4" /></span>
             <span className="min-w-0"><span className="block font-medium">Try a demo shop</span><span className="block text-sm text-muted">Invented records, kept apart from yours</span></span>
           </MenuItem>

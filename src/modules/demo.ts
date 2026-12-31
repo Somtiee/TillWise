@@ -7,7 +7,7 @@ import { findCommand, findQuery } from "./registry";
 
 export async function createDemo(userId: string): Promise<Business> {
   const business = await createBusiness(userId, {
-    name: "Kora Provisions (demo)",
+    name: "Oakline Stores (demo)",
     category: "retail",
     country: "NG",
     currency: "NGN",
@@ -43,9 +43,12 @@ export async function createDemo(userId: string): Promise<Business> {
   const adaeze = await person("Adaeze O.", "0800 000 0002");
   const bakery = await person("Hilltop Bakery", "0800 000 0003");
   await person("Mama Sade Kitchen", "0800 000 0004");
+  await run("update_customer", { customerId: canteen, termsDays: 14, contactPerson: "Bright E.", category: "Restaurants" });
   const firm = async (name: string, phone: string) => (await run("create_supplier", { name, phone })).supplierId as string;
   const northgate = await firm("Northgate Grains", "0800 000 0011");
   const palmline = await firm("Palmline Oils", "0800 000 0012");
+  const savanna = await firm("Savanna Commodities", "0800 000 0013");
+  const riverbend = await firm("Riverbend Wholesale", "0800 000 0014");
 
   const expense = (days: number, category: string, description: string, amount: string, method = "transfer", more = {}) =>
     run("record_expense", { occurredOn: daysAgo(days), category, description, amount, method, ...more });
@@ -73,6 +76,7 @@ export async function createDemo(userId: string): Promise<Business> {
         occurredOn,
         supplierId: northgate,
         reference: "NG-0412",
+        dueOn: daysAgo(-4),
         items: [{ productId: tomato, quantity: "120", unitCost: "800" }, { productId: flour, quantity: "10", unitCost: "9300" }],
         payment: { method: "transfer", amount: "100000" },
       });
@@ -117,6 +121,30 @@ export async function createDemo(userId: string): Promise<Business> {
   const { items } = (await runQuery(owner, findQuery("get_sale"), { saleId })) as unknown as { items: { id: string }[] };
   await run("return_sale", { saleId, occurredOn: daysAgo(3), items: [{ saleItemId: items[0]!.id, quantity: "1" }], reason: "Bag was split", refund: { method: "cash" } });
   await run("save_sale_draft", { label: "Mama Sade Kitchen, not collected", sale: { items: [{ productId: beans, quantity: "10" }, { productId: oil, quantity: "2" }], payment: { method: "cash" } } });
+
+  // Three offers for the same goods: the cheapest rice, the cheapest whole basket and the quickest delivery are not the same supplier.
+  const offer = async (supplierId: string, days: number, rest: object, [riceCost, beansCost, flourCost]: [string, string, string]) =>
+    (await run("save_quotation", {
+      supplierId, quotedOn: daysAgo(days), validUntil: daysAgo(-12), ...rest,
+      items: [
+        { productId: rice, description: "Rice 50kg", unit: "bag", quantity: "20", unitCost: riceCost },
+        { productId: beans, description: "Brown beans", unit: "kg", quantity: "100", unitCost: beansCost },
+        { productId: flour, description: "Flour 10kg", unit: "bag", quantity: "30", unitCost: flourCost },
+      ],
+    })).quotationId as string;
+  await offer(northgate, 2, { deliveryDays: 3, deliveryFee: "15000", paymentTerms: "Pay within 14 days" }, ["61500", "1480", "9250"]);
+  await offer(savanna, 2, { deliveryDays: 7, deliveryFee: "38000", paymentTerms: "Half before delivery" }, ["60200", "1520", "9100"]);
+  await offer(riverbend, 1, { deliveryDays: 1, paymentTerms: "Pay on delivery" }, ["62800", "1440", "9400"]);
+
+  // One order part delivered, and one the owner has yet to approve.
+  const oils = await run("save_quotation", { supplierId: palmline, quotedOn: daysAgo(9), validUntil: daysAgo(-21), deliveryDays: 5, paymentTerms: "Pay within 14 days", items: [{ productId: oil, description: "Vegetable oil 5L", unit: "bottle", quantity: "40", unitCost: "9700" }] });
+  const { orderId } = await run("create_purchase_order", { supplierId: palmline, quotationId: oils.quotationId, items: [{ productId: oil, quantity: "40", unitCost: "9700" }], expectedOn: daysAgo(-2), paymentTerms: "Pay within 14 days" });
+  await run("approve_purchase_order", { orderId });
+  await run("send_purchase_order", { orderId });
+  await run("receive_stock", { orderId, reference: "PL-231", dueOn: daysAgo(-14), items: [{ productId: oil, quantity: "24", unitCost: "9700" }] });
+  await run("create_purchase_order", { supplierId: riverbend, items: [{ productId: noodles, quantity: "30", unitCost: "6350" }], expectedOn: daysAgo(-5), note: "Noodles are under the reorder level" });
+  await run("create_reminder", { kind: "generic", title: "Ask Palmline about the last 16 bottles", dueOn: daysAgo(-2), supplierId: palmline, orderId });
+  await run("create_reminder", { kind: "generic", title: "Call Bright Canteen about their balance", dueOn: daysAgo(0), customerId: canteen });
 
   // Two entries the copilot drafted, waiting for a decision.
   const copilot: Ctx = { ...owner, via: "agent" };

@@ -44,9 +44,9 @@ export async function runChecks(ctx: Ctx, startedBy: "schedule" | "person", name
 }
 
 /** For the Sprite's automation. */
-export async function runEveryBusiness(): Promise<{ businesses: number; done: number; failed: number; skipped: number }> {
+export async function runEveryBusiness(list = businessesToCheck): Promise<{ businesses: number; done: number; failed: number; skipped: number }> {
   const totals = { businesses: 0, done: 0, failed: 0, skipped: 0 };
-  for (const { businessId, ownerId } of await businessesToCheck()) {
+  for (const { businessId, ownerId } of await list()) {
     // Read again as the owner, so that what the checks may see is decided where it always is.
     const place = (await businessesOf(ownerId)).find(({ business }) => business.id === businessId);
     if (!place || place.role !== "owner" || !backgroundOn(place.business)) continue;

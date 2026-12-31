@@ -245,6 +245,25 @@ export const removeMember = defineCommand({
   },
 });
 
+/** Takes a demo shop out of its owner's list, when they start a fresh one. Its records stay, as every record does. */
+export const leaveDemo = defineCommand({
+  name: "leave_demo",
+  description: "Leave a demo shop.",
+  input: z.object({}),
+  minRole: "owner",
+  copilot: false,
+  internal: true,
+  financial: false,
+  async prepare(ctx, input) {
+    if (!ctx.business.isDemo) throw new AppError("forbidden", "Only a demo shop can be set aside");
+    return { input, summary: "Set this demo shop aside", sensitive: null };
+  },
+  async run(ctx) {
+    await ctx.tx.update(memberships).set({ removedAt: new Date(), removedBy: ctx.userId }).where(eq(memberships.userId, ctx.userId));
+    return { result: {}, audit: { action: "business.demo_set_aside", entityType: "business", entityId: ctx.business.id, details: {} } };
+  },
+});
+
 async function loadMember(ctx: TxCtx, userId: string, lock = false) {
   const found = ctx.tx
     .select({ name: users.name, email: users.email, role: memberships.role, permissions: memberships.permissions, workosId: memberships.workosMembershipId })

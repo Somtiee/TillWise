@@ -37,4 +37,5 @@ export const decide = (id: string, decision: "approve" | "reject") =>
 
 export const switchBusiness = (businessId: string) => read<{ name: string }>(fetch("/api/workspace", json({ businessId })));
 
-export const openDemo = () => read<{ name: string }>(fetch("/api/workspace/demo", json({})));
+/** `fresh` sets the current demo shop aside and makes a new one. */
+export const openDemo = (fresh = false) => read<{ name: string }>(fetch("/api/workspace/demo", json({ fresh })));
