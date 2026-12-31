@@ -27,12 +27,12 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Spreadsheet imports: products, opening stock, customers, suppliers, past sales, past expenses | Working, covered by tests. A product import passed on the live site on 2026-12-28; the other kinds were tested locally |
 | Reports and papers as PDF, XLSX and CSV | Working from real records. Totals are tested against the database. Monthly report, invoice, statement, order and ZIP made on the live site on 2026-12-28 |
 | Public page | Live. Illustrations are labelled sample data |
-| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. Connectors attached so far: Gemini (2026-12-29), Box and Pinecone (2026-12-30). Deepgram available in the Fly dashboard but not yet attached. Restart after idling not tested |
+| Fly.io Sprite deployment | App and Postgres run on a Sprite with a public URL. The owner's journey (products, a part-paid sale, stock, expense, finance, ledger, export, return) passed there on 2026-12-28, in the demo shop. Connectors attached so far: Gemini (2026-12-29), Box and Pinecone (2026-12-30), Deepgram (2026-12-31). Restart after idling not tested |
 | WorkOS sign-in | Working. A real Google sign-in on the live site completed on 2026-12-28 and that account created its business. Sign-in by emailed code and sign-out were also checked on the live site that day |
 | Box: folders, upload, versions, download, checks, moving files in | Working. On 2026-12-29 files uploaded on the live site were found in Box unchanged and downloaded again, in the demo shop. Missing files and refused permissions were tried against a stand-in only. See [DOCUMENTS.md](DOCUMENTS.md) |
 | Pinecone: indexing and search by meaning | Working. On 2026-12-29 nine demo documents were indexed on the live site and found by meaning, and Gemini answered three questions from them, naming the document. Off for a real business until its owner agrees |
 | Search inside documents by number and words, with the passage and page | Working on real files, covered by tests. Checked on the live site on 2026-12-29, in the demo shop: a search showed the passage and page, and Gemini answered a question from an invoice, naming the file and page |
-| Deepgram | Connector live and adapter in place; voice settings, recorder UI and spoken briefing shipping in this build. "Working" after a verified call on the live site |
+| Deepgram | Working. Attached to the tillwise sprite on 2026-12-31. A real `/v1/listen` call through the sprite gateway transcribed Deepgram's "Life moves pretty fast" sample that day, and a real `/v1/speak` call returned 24 KB of valid MP3 (aura-2-thalia-en). The owner journey through the TILLWISE recorder on the live site is still to be done |
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
