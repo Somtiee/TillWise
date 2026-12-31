@@ -158,6 +158,8 @@ export const indexWaitingDocuments = defineCommand({
   minRole: "manager",
   copilot: false,
   financial: false,
+  // It refreshes the search copy of documents the owner already agreed to index, so scheduled work may ask for it.
+  harmless: () => true,
   async prepare(ctx, input) {
     await requireOn(ctx);
     return { input, summary: "Index the documents that are waiting", sensitive: null };

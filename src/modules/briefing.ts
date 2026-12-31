@@ -24,7 +24,7 @@ export const dailyBriefing = defineQuery({
     const [summary, lowStock, debts, payables, waiting] = await Promise.all([
       can(ctx, "see_finances") ? runQuery(ctx, businessSummary, { from: yesterday, to: yesterday }) as Promise<{ revenue: Amount; salesCount: number }> : Promise.resolve(null),
       runQuery(ctx, listProducts, { lowStockOnly: true, limit: 50 }) as Promise<unknown[]>,
-      can(ctx, "see_finances") ? runQuery(ctx, customerDebts, {}) as Promise<{ rows: { daysLate: number }[]; overdue: Amount }> : Promise.resolve({ rows: [], overdue: { display: "", minor: 0 } }),
+      can(ctx, "see_finances") ? runQuery(ctx, customerDebts, {}) as Promise<{ rows: { daysLate: number; customer: { id: string } }[]; overdue: Amount }> : Promise.resolve({ rows: [], overdue: { display: "", minor: 0 } }),
       can(ctx, "manage_suppliers") ? runQuery(ctx, supplierPayables, {}) as Promise<{ rows: { dueOn: string; hasDueDate: boolean }[] }> : Promise.resolve(null),
       (runQuery(ctx, listApprovals, { limit: 100 }) as Promise<unknown[]>).then((rows) => rows.length),
     ]);
@@ -32,7 +32,7 @@ export const dailyBriefing = defineQuery({
     const day = format(now);
     const parts: string[] = [`${greet}, ${ctx.business.name}. This is your briefing for ${day}.`];
     const spoken: string[] = [`${greet}. This is your briefing for ${day}.`];
-    const dueNow = debts.rows.filter((row) => row.daysLate > 0).length;
+    const dueNow = new Set(debts.rows.filter((row) => row.daysLate > 0).map((row) => row.customer.id)).size;
     const billsLate = payables?.rows.filter((row) => row.hasDueDate && daysBetween(row.dueOn, now) >= -3).length ?? 0;
     const low = lowStock.length;
     if (summary) {
@@ -41,7 +41,7 @@ export const dailyBriefing = defineQuery({
       spoken.push(summary.salesCount === 0 ? line : `Yesterday's recorded sales were ${say(summary.revenue.display, ctx.business.currency)}.`);
     }
     if (low > 0) { const s = `${low} ${low === 1 ? "product is at or below its" : "products are at or below their"} reorder level.`; parts.push(s); spoken.push(s); }
-    if (dueNow > 0) { const s = `${dueNow} customer ${dueNow === 1 ? "balance needs" : "balances need"} attention.`; parts.push(s); spoken.push(s); }
+    if (dueNow > 0) { const s = `${dueNow} ${dueNow === 1 ? "customer is" : "customers are"} past due.`; parts.push(s); spoken.push(s); }
     if (billsLate > 0) { const s = `${billsLate} supplier ${billsLate === 1 ? "bill is" : "bills are"} late or due within three days.`; parts.push(s); spoken.push(s); }
     if (waiting > 0) { const s = `${waiting} ${waiting === 1 ? "request is" : "requests are"} waiting for a decision.`; parts.push(s); spoken.push(s); }
     if (parts.length === 1) { const s = "Nothing stands out. Have a good day."; parts.push(s); spoken.push(s); }
@@ -49,6 +49,7 @@ export const dailyBriefing = defineQuery({
       date: now,
       range: { from: yesterday, to: yesterday },
       text: parts.join(" "),
+      points: parts.slice(1),
       spoken: spoken.join(" "),
       sales: summary,
       low,

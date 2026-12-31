@@ -12,6 +12,7 @@ export async function createDemo(userId: string): Promise<Business> {
     country: "NG",
     currency: "NGN",
     timezone: "Africa/Lagos",
+    address: "12 Sample Street, Lagos",
     expenseApprovalMinor: 20_000_00,
     isDemo: true,
   });

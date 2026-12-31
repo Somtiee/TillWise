@@ -39,8 +39,8 @@ type Bills = { rows: { supplier: { name: string }; dueOn: string; hasDueDate: bo
 
 export const WORK: Record<TaskName, (ctx: Ctx, period: string, key: string) => Promise<Finding>> = {
   async daily_summary(ctx) {
-    const briefing = (await runQuery(ctx, dailyBriefing, {})) as { text: string; sales: { salesCount: number } | null };
-    return { headline: briefing.text, count: briefing.sales?.salesCount ?? 0, href: "/" };
+    const briefing = (await runQuery(ctx, dailyBriefing, {})) as { points: string[]; sales: { salesCount: number } | null };
+    return { headline: briefing.points.join(" "), count: briefing.sales?.salesCount ?? 0, href: "/" };
   },
 
   async low_stock(ctx) {

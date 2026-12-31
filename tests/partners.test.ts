@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { runChecks } from "@/background/run";
 import { callTool, tools } from "@/agent/tools";
 import { runTurn } from "@/agent/turn";
 import type { Ctx } from "@/core/context";
@@ -337,7 +338,7 @@ describe("search inside documents", () => {
     await expect(submit(owner, "index_business_document", { documentId: id })).rejects.toThrow(/indexed already/);
   });
 
-  it("keeps a failure on the document and still answers by words", async () => {
+  it.each(["button", "schedule"])("keeps a failure on the document, still answers by words, and tries again by %s", async (how) => {
     owner = await allowSearch(owner);
     await put(owner, "first.txt", Buffer.from("first"));
     partners.state.fail = [{ when: /upsert/, status: 429, body: { status: 429, error: { code: "RESOURCE_EXHAUSTED", reason: "MONTHLY_LIMIT_EXCEEDED", message: "secret detail" } } }];
@@ -346,7 +347,9 @@ describe("search inside documents", () => {
     expect((await query(owner, "connection_history")).activity).toContainEqual(expect.objectContaining({ provider: "pinecone", operation: "index", lastError: expect.not.stringContaining("secret") }));
     partners.state.fail = [{ when: /search/, status: 500 }];
     expect(await query(owner, "search_documents", { question: "generator" })).toMatchObject({ results: [{ documentId: id }], meaningUsed: false, note: expect.stringMatching(/did not work this time/) });
-    await execute(owner, "index_waiting_documents", {});
+    // Once by the button and once by the scheduled round, which acts as nobody in particular.
+    if (how === "button") await execute(owner, "index_waiting_documents", {});
+    else expect(await runChecks(owner, "schedule", ["documents"])).toEqual([{ task: "documents", status: "done" }]);
     await settled();
     expect(await status(owner, id)).toBe("indexed");
     expect(complaints()).toContain("429");
