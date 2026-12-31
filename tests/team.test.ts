@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Ctx } from "@/core/context";
 import { AppError } from "@/core/errors";
 import { withTenant } from "@/db/tenant";
-import { businessesOf } from "@/modules/business";
+import { businessesOf, createBusiness } from "@/modules/business";
 
 /** Stands in for WorkOS. What is tested is what TILLWISE does with its answers, not the service. */
 const workos = vi.hoisted(() => ({
@@ -31,6 +31,20 @@ const invite = (owner: Ctx, email: string, role = "staff", permissions = {}) => 
 beforeEach(() => {
   vi.clearAllMocks();
   workos.sendInvitation.mockImplementation(async () => ({ id: `inv_${randomUUID()}`, expiresAt: new Date(Date.now() + 7 * 86_400_000) }));
+});
+
+describe("a person with two businesses", () => {
+  it("is listed once in each, and an invitation to the other one is not refused", async () => {
+    const first = await newBusiness("First");
+    const second: Ctx = { ...first, business: await createBusiness(first.userId, { name: "Second", category: "retail", country: "NG", currency: "NGN", timezone: "Africa/Lagos" }) };
+    for (const ctx of [first, second]) expect((await query(ctx, "team_members")).members).toHaveLength(1);
+    const guest = await person();
+    await invite(first, guest.email, "manager");
+    await acceptInvitation(guest, (await openInvitations(guest))[0]!.id);
+    await invite(second, guest.email, "staff");
+    expect((await query(second, "team_members")).invitations).toHaveLength(1);
+    expect((await query(first, "team_members")).members).toHaveLength(2);
+  });
 });
 
 describe("inviting someone", () => {

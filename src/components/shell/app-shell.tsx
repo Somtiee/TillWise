@@ -109,7 +109,7 @@ function Frame({ session, profile, current, workspaces, approvals, lowStock, att
         </header>
         {session.isDemo && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-warn-soft px-4 py-2 text-center text-sm text-warn print:hidden">
-            <p className="flex items-center gap-2"><Icon name="alert" className="size-4 shrink-0" /><span><strong className="font-semibold">Demo shop.</strong> Everything here is invented. Nothing you do reaches your own business.</span></p>
+            <p className="flex items-center gap-2"><Icon name="alert" className="size-4 shrink-0" /><span><strong className="font-semibold">Demo shop.</strong> Everything here is invented.<span className="hidden sm:inline"> Nothing you do reaches your own business.</span></span></p>
             {session.isOwner && <ResetDemo />}
           </div>
         )}

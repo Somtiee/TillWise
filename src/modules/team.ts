@@ -28,6 +28,9 @@ const changesOf = (permissions: Partial<Record<Ability, boolean>>) => {
   return [on!.length && `also ${listed(on!)}`, off!.length && `not ${listed(off!)}`].filter(Boolean).join("; ");
 };
 
+/** A person can see their own place in every business they belong to, so each look at this table names the business too. */
+const here = (ctx: TxCtx) => eq(memberships.businessId, ctx.business.id);
+
 export const teamMembers = defineQuery({
   name: "team_members",
   description: "Everyone who works in this business and what each may do.",
@@ -39,7 +42,7 @@ export const teamMembers = defineQuery({
     const people = await ctx.tx
       .select({ id: users.id, name: users.name, email: users.email, role: memberships.role, permissions: memberships.permissions, joinedAt: memberships.createdAt, removedAt: memberships.removedAt })
       .from(memberships).innerJoin(users, eq(users.id, memberships.userId))
-      .where(isOwner ? undefined : isNull(memberships.removedAt))
+      .where(and(here(ctx), isOwner ? undefined : isNull(memberships.removedAt)))
       .orderBy(desc(memberships.role), asc(memberships.createdAt));
     const last = new Map(isOwner ? (await ctx.tx.select({ id: auditEvents.userId, at: max(auditEvents.createdAt) }).from(auditEvents).groupBy(auditEvents.userId)).map((row) => [row.id, row.at]) : []);
     const open = isOwner
@@ -132,7 +135,7 @@ export const beginInvitation = defineCommand({
   internal: true,
   financial: false,
   async prepare(ctx, input) {
-    const [member] = await ctx.tx.select({ role: memberships.role }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(sql`lower(${users.email}) = ${input.email}`, isNull(memberships.removedAt)));
+    const [member] = await ctx.tx.select({ role: memberships.role }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(here(ctx), sql`lower(${users.email}) = ${input.email}`, isNull(memberships.removedAt)));
     if (member) throw new AppError("conflict", "This person already works here");
     const [today] = await ctx.tx.select({ sent: count() }).from(invitations).where(gt(invitations.createdAt, new Date(Date.now() - 86_400_000)));
     if (today!.sent >= INVITATIONS_A_DAY) throw new AppError("conflict", `You can send ${INVITATIONS_A_DAY} invitations a day. Try again tomorrow`);
@@ -215,7 +218,7 @@ export const changeMember = defineCommand({
   },
   async run(ctx, { userId, role, permissions }) {
     const before = await loadMember(ctx, userId, true);
-    await ctx.tx.update(memberships).set({ role, permissions }).where(eq(memberships.userId, userId));
+    await ctx.tx.update(memberships).set({ role, permissions }).where(and(here(ctx), eq(memberships.userId, userId)));
     const kept = changesOf(permissions);
     return {
       result: { userId },
@@ -236,7 +239,7 @@ export const removeMember = defineCommand({
   },
   async run(ctx, { userId }) {
     const person = await loadMember(ctx, userId, true);
-    await ctx.tx.update(memberships).set({ removedAt: new Date(), removedBy: ctx.userId, workosMembershipId: null }).where(eq(memberships.userId, userId));
+    await ctx.tx.update(memberships).set({ removedAt: new Date(), removedBy: ctx.userId, workosMembershipId: null }).where(and(here(ctx), eq(memberships.userId, userId)));
     return { result: { userId, workosId: person.workosId }, audit: { action: "member.removed", entityType: "member", entityId: userId, details: { summary: `${nameOf(person)}, who was ${person.role}` } } };
   },
   // Their access here ended with the change above. This also ends their membership in WorkOS.
@@ -259,7 +262,7 @@ export const leaveDemo = defineCommand({
     return { input, summary: "Set this demo shop aside", sensitive: null };
   },
   async run(ctx) {
-    await ctx.tx.update(memberships).set({ removedAt: new Date(), removedBy: ctx.userId }).where(eq(memberships.userId, ctx.userId));
+    await ctx.tx.update(memberships).set({ removedAt: new Date(), removedBy: ctx.userId }).where(and(here(ctx), eq(memberships.userId, ctx.userId)));
     return { result: {}, audit: { action: "business.demo_set_aside", entityType: "business", entityId: ctx.business.id, details: {} } };
   },
 });
@@ -267,7 +270,7 @@ export const leaveDemo = defineCommand({
 async function loadMember(ctx: TxCtx, userId: string, lock = false) {
   const found = ctx.tx
     .select({ name: users.name, email: users.email, role: memberships.role, permissions: memberships.permissions, workosId: memberships.workosMembershipId })
-    .from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(eq(memberships.userId, userId), isNull(memberships.removedAt)));
+    .from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(here(ctx), eq(memberships.userId, userId), isNull(memberships.removedAt)));
   const [person] = await (lock ? found.for("update", { of: memberships }) : found);
   if (!person) throw new AppError("not_found", "This person does not work here");
   if (person.role === "owner") throw new AppError("forbidden", "The owner's place can't be changed here");
