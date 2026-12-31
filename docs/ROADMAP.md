@@ -32,7 +32,7 @@ Hack-mas closes **before midnight PST on Friday 1 January 2027**. Checked agains
 | Box: folders, upload, versions, download, checks, moving files in | Working. On 2026-12-29 files uploaded on the live site were found in Box unchanged and downloaded again, in the demo shop. Missing files and refused permissions were tried against a stand-in only. See [DOCUMENTS.md](DOCUMENTS.md) |
 | Pinecone: indexing and search by meaning | Working. On 2026-12-29 nine demo documents were indexed on the live site and found by meaning, and Gemini answered three questions from them, naming the document. Off for a real business until its owner agrees |
 | Search inside documents by number and words, with the passage and page | Working on real files, covered by tests. Checked on the live site on 2026-12-29, in the demo shop: a search showed the passage and page, and Gemini answered a question from an invoice, naming the file and page |
-| Deepgram | Working. Attached to the tillwise sprite on 2026-12-31. A real `/v1/listen` call through the sprite gateway transcribed Deepgram's "Life moves pretty fast" sample that day, and a real `/v1/speak` call returned 24 KB of valid MP3 (aura-2-thalia-en). The owner journey through the TILLWISE recorder on the live site is still to be done |
+| Deepgram | Working on the live site. The demo shop made 5 successful recorder transcriptions and 3 spoken briefings on 2026-12-31 (last transcription at 14:46:29 UTC, last read-aloud at 14:45:41 UTC). Four earlier attempts had failed because a 250 ms timeslice built a webm Deepgram refused as corrupt; recording in one container fixed it |
 
 ## Next: prove the Sprite (biggest risk, do this first)
 
